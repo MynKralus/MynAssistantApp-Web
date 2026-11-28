@@ -8,6 +8,8 @@ const WEATHER_ICONS = {
   rain: '<path d="M7 16.5a4.5 4.5 0 0 1-.2-9A6 6 0 0 1 18 9a3.8 3.8 0 0 1-.2 7.5Z"/><path d="m8 19-1 2m6-2-1 2m6-2-1 2"/>',
   cloud: '<path d="M7 18h10a4.5 4.5 0 0 0 .2-9A6 6 0 0 0 6 10a4 4 0 0 0 1 8Z"/>',
   fog: '<path d="M7 15h10a4 4 0 0 0 .2-8A5.5 5.5 0 0 0 6 8.5 3.5 3.5 0 0 0 7 15Z"/><path d="M4 18h11m-8 3h12"/>',
+  snow: '<path d="M12 3v18m-7-14 14 10M19 7 5 17"/><path d="m9 6 3-3 3 3m-6 12 3 3 3-3"/>',
+  thunder: '<path d="M7 15h10a4.5 4.5 0 0 0 .2-9A6 6 0 0 0 6 7a4 4 0 0 0 1 8Z"/><path d="m13 14-3 5h3l-1 3 4-6h-3l1-2"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/>'
 };
@@ -24,7 +26,7 @@ function escapeWeatherHtml(value) {
 
 function weatherIcon(name, className = "") {
   const path = WEATHER_ICONS[name] || WEATHER_ICONS.cloud;
-  return '<svg class="weather-icon ' + className + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + path + '</svg>';
+  return '<svg class="weather-icon weather-icon--' + name + ' ' + className + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + path + '</svg>';
 }
 
 function cleanWeatherText(value) {
@@ -77,12 +79,12 @@ export function parseWeatherReply(content) {
   };
 
   const metricDefinitions = [
-    { prefix: "Hissedilen", label: "Hissedilen", icon: "thermometer" },
-    { prefix: "Nem", label: "Nem", icon: "droplet" },
-    { prefix: "Rüzgâr", label: "Rüzgâr", icon: "wind" },
     { prefix: "Rüzgâr hamlesi", label: "Ani rüzgâr", icon: "gust" },
+    { prefix: "Hissedilen", label: "Hissedilen", icon: "thermometer" },
     { prefix: "Anlık yağış", label: "Yağış", icon: "rain" },
-    { prefix: "UV indeksi", label: "UV indeksi", icon: "sun" }
+    { prefix: "UV indeksi", label: "UV indeksi", icon: "sun" },
+    { prefix: "Rüzgâr", label: "Rüzgâr", icon: "wind" },
+    { prefix: "Nem", label: "Nem", icon: "droplet" }
   ];
 
   for (const line of lines) {
@@ -111,6 +113,11 @@ export function parseWeatherReply(content) {
       continue;
     }
 
+    if (line.startsWith("Konum doğruluğu:")) {
+      result.locationAccuracy = cleanWeatherText(line.slice("Konum doğruluğu:".length));
+      continue;
+    }
+
     if (line.startsWith("Bilgi notu:")) {
       result.note = cleanWeatherText(line.slice("Bilgi notu:".length));
       continue;
@@ -126,10 +133,11 @@ export function parseWeatherReply(content) {
 
 function weatherConditionIcon(condition) {
   const normalized = condition.toLocaleLowerCase("tr-TR");
-  if (/yağmur|yağış|sağanak|çiseleme/.test(normalized)) return "rain";
-  if (/kar|buz|dolu|tipi/.test(normalized)) return "cloud";
-  if (/sis|pus|duman/.test(normalized)) return "fog";
-  if (/bulut|kapalı|overcast/.test(normalized)) return "cloud";
+  if (/gök gürültüsü|şimşek|fırtına|thunder/.test(normalized)) return "thunder";
+  if (/kar|buz|dolu|tipi|snow|sleet/.test(normalized)) return "snow";
+  if (/yağmur|yağış|sağanak|çiseleme|rain|drizzle/.test(normalized)) return "rain";
+  if (/sis|pus|duman|fog|mist/.test(normalized)) return "fog";
+  if (/bulut|kapalı|overcast|cloud/.test(normalized)) return "cloud";
   return "sun";
 }
 
@@ -139,7 +147,7 @@ export function renderWeatherCard(content) {
 
   const metrics = weather.metrics.map(metric =>
     '<div class="weather-metric">' +
-      '<span class="weather-metric-icon">' + weatherIcon(metric.icon) + '</span>' +
+      '<span class="weather-metric-icon weather-metric-icon--' + metric.icon + '">' + weatherIcon(metric.icon) + '</span>' +
       '<span class="weather-metric-copy"><span class="weather-metric-label">' + escapeWeatherHtml(metric.label) + '</span>' +
       '<strong class="weather-metric-value">' + escapeWeatherHtml(metric.value) + '</strong></span>' +
     '</div>'
@@ -154,7 +162,7 @@ export function renderWeatherCard(content) {
       ? '<span class="weather-forecast-rain">' + weatherIcon("rain") + '<span>Yağış %' + escapeWeatherHtml(day.rainChance) + '</span></span>'
       : "";
     const condition = day.condition
-      ? '<span class="weather-forecast-condition">' + escapeWeatherHtml(day.condition) + '</span>'
+      ? '<span class="weather-forecast-condition"><span class="weather-forecast-condition-icon">' + weatherIcon(weatherConditionIcon(day.condition)) + '</span>' + escapeWeatherHtml(day.condition) + '</span>'
       : "";
     return '<div class="weather-forecast-day">' +
       '<div class="weather-forecast-day-label">' + weatherIcon("calendar") + '<strong>' + escapeWeatherHtml(day.label) + '</strong></div>' +
@@ -168,6 +176,9 @@ export function renderWeatherCard(content) {
   const forecastSection = forecasts
     ? '<section class="weather-forecast-section" aria-label="Hava tahmini"><h4>Günlük tahmin</h4><div class="weather-forecast-grid">' + forecasts + '</div></section>'
     : "";
+  const accuracyNote = weather.locationAccuracy
+    ? '<p class="weather-location-accuracy">' + escapeWeatherHtml(weather.locationAccuracy) + '</p>'
+    : "";
   const note = weather.note
     ? '<p class="weather-card-note">' + escapeWeatherHtml(weather.note) + '</p>'
     : "";
@@ -177,7 +188,7 @@ export function renderWeatherCard(content) {
       '<div class="weather-place">' + weatherIcon("location") +
         '<div><span class="weather-card-eyebrow">HAVA DURUMU</span><h3>' + escapeWeatherHtml(weather.location) + '</h3></div>' +
       '</div>' +
-      '<span class="weather-live-pill"><span></span>GÜNCEL VERİ</span>' +
+      '<span class="weather-live-pill ' + (weather.locationAccuracy ? 'weather-live-pill--approximate' : '') + '"><span></span>' + (weather.locationAccuracy ? 'YAKLAŞIK KONUM' : 'GÜNCEL VERİ') + '</span>' +
     '</header>' +
     update +
     '<div class="weather-current">' +
@@ -192,6 +203,7 @@ export function renderWeatherCard(content) {
     forecastSection +
     '<footer class="weather-card-footer">' +
       '<a href="https://www.weatherapi.com/" target="_blank" rel="noopener noreferrer">WeatherAPI.com · Veri kaynağı</a>' +
+      accuracyNote +
       note +
     '</footer>' +
   '</section>';
