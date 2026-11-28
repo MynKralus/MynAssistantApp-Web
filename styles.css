@@ -1042,7 +1042,6 @@ body.light-theme .hero-card { background: linear-gradient(145deg, #fff, #f0f2ff)
   .home-command-stage.has-messages { padding: 8px 3px 0; }
   .home-command-stage.has-messages .home-logo-motion-stage { width: 38px; flex-basis: 38px; }
   .home-command-stage.has-messages .home-command-copy h1 { font-size: 16px; }
-  .assistant-chat-messages { max-height: min(56dvh, 560px); min-height: 120px; }
   .assistant-message--user { max-width: 88%; }
   .settings-card-heading, .settings-option { align-items: flex-start; }
   .settings-feature { align-items: flex-start; flex-wrap: wrap; }
@@ -1143,15 +1142,14 @@ body.light-theme .hero-card { background: linear-gradient(145deg, #fff, #f0f2ff)
   white-space: nowrap;
 }
 .assistant-chat-messages {
-  max-height: min(58vh, 620px);
-  min-height: 140px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  max-height: none;
+  min-height: 0;
+  overflow: visible;
+  overscroll-behavior: auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 8px 3px 12px;
-  scroll-behavior: smooth;
 }
 .assistant-chat-empty {
   padding: 16px 18px;
@@ -1259,7 +1257,6 @@ body.light-theme .assistant-message { background: var(--panel); }
   .assistant-chat-session-actions .small-button { padding-inline: 8px; }
   .composer-wrap { padding-inline: 16px; }
   .assistant-chat-panel { padding-inline: 2px; }
-  .assistant-chat-messages { max-height: min(36vh, 290px); }
   .assistant-message { max-width: 94%; }
   .composer-mode { min-height: 40px; padding-inline: 18px; }
 }
