@@ -31,6 +31,9 @@ jobs:
 
       - name: Validate PWA manifest
         run: python -m json.tool manifest.webmanifest > /dev/null
+      
+      - name: Test WeatherAPI response card rendering
+        run: node --test tests/weather-card.test.mjs
 
   deploy:
     if: github.event_name != 'pull_request'
@@ -84,6 +87,7 @@ jobs:
           test -s index.html
           test -s styles.css
           test -s app.js
+          test -s weather-card.js
           test -s firebase-config.js
           test -s mynassistant-logo.webp
           test -s mynassistant-icon-192.png
