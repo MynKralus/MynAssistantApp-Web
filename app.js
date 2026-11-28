@@ -10,7 +10,7 @@ import {
   addDoc, serverTimestamp, Timestamp, setDoc
 } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
-import { renderWeatherCard } from "./weather-card.js";
+import { renderWeatherCard } from "./weather-card.mjs";
 
 const APP_VERSION = "0.3.0-web";
 const MAX_TRANSFER_BYTES = 500_000;
