@@ -1265,7 +1265,7 @@ body.light-theme .assistant-message { background: var(--panel); }
 }
 
 
-/* Right-side assistant conversation history drawer */
+/* Left-side MynAssistant conversation history drawer */
 .toolbar-history {
   width: 42px;
   height: 42px;
@@ -1287,7 +1287,7 @@ body.light-theme .assistant-message { background: var(--panel); }
 }
 .history-drawer {
   position: fixed;
-  inset: 0 0 0 auto;
+  inset: 0 auto 0 0;
   z-index: 46;
   width: min(360px, 92vw);
   height: 100vh;
@@ -1298,9 +1298,9 @@ body.light-theme .assistant-message { background: var(--panel); }
   gap: 14px;
   overflow: hidden;
   background: var(--panel);
-  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
   box-shadow: var(--shadow);
-  transform: translateX(102%);
+  transform: translateX(-102%);
   transition: transform .22s ease;
 }
 .history-drawer.open { transform: translateX(0); }
