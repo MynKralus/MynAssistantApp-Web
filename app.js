@@ -1522,7 +1522,7 @@ async function sendAssistantMessage(raw) {
     const token = await state.user.getIdToken(false);
     if (state.user?.uid !== requestUid) return;
     if (!token) throw new Error("MynAssistant oturumu doğrulanamadı. Yeniden giriş yap.");
-    const messages = state.assistantMessages.slice(-12).map(message => ({
+    const messages = state.assistantMessages.slice(-20).map(message => ({
       role: message.role === "assistant" ? "assistant" : "user",
       content: message.content
     }));
