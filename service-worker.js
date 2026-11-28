@@ -4,7 +4,7 @@ const SHELL_FILES = [
   "./index.html",
   "./styles.css",
   "./app.js",
-  "./weather-card.js",
+  "./weather-card.mjs",
   "./firebase-config.js",
   "./mynassistant-logo.webp",
   "./assets/mynassistant-ribbons-layer.webp",
