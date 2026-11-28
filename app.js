@@ -393,9 +393,9 @@ function renderHistoryDrawer() {
     : '<img class="history-avatar" src="./mynassistant-logo.webp" alt="">';
 
   return '<div class="history-backdrop ' + (state.historyDrawerOpen ? '' : 'hidden') + '" data-action="history-drawer-close" aria-hidden="true"></div>' +
-    '<aside class="history-drawer ' + (state.historyDrawerOpen ? 'open' : '') + '" id="history-drawer" aria-label="Sohbet geçmişi" aria-hidden="' + (!state.historyDrawerOpen) + '" ' + (state.historyDrawerOpen ? '' : 'inert') + ' tabindex="-1">' +
+    '<aside class="history-drawer ' + (state.historyDrawerOpen ? 'open' : '') + '" id="history-drawer" aria-label="MynAssistant sohbet geçmişi" aria-hidden="' + (!state.historyDrawerOpen) + '" ' + (state.historyDrawerOpen ? '' : 'inert') + ' tabindex="-1">' +
       '<div class="history-drawer-head">' +
-        '<div class="history-brand"><img src="./mynassistant-logo.webp" alt=""><div><strong>MynAssistant</strong><span>Sohbet geçmişi</span></div></div>' +
+        '<div class="history-brand"><img src="./mynassistant-logo.webp" alt="MynAssistant logosu"><div><strong>MynAssistant</strong><span>Sohbet geçmişi</span></div></div>' +
         '<button class="icon-button" id="history-drawer-close" type="button" data-action="history-drawer-close" aria-label="Paneli kapat">' + icon("close") + '</button>' +
       '</div>' +
       (user
@@ -418,7 +418,7 @@ function renderHeader() {
     '<div class="topbar-spacer"></div>',
     '<button class="toolbar-remote" data-page="remote" aria-label="PC Kumandası">' + icon("remote") + '</button>',
     '<span class="header-online-dot ' + (online ? 'online' : '') + '" title="' + online + ' çevrimiçi Windows cihazı"></span>',
-    '<button class="icon-button toolbar-history" data-action="history-drawer-toggle" aria-controls="history-drawer" aria-expanded="' + (state.historyDrawerOpen ? 'true' : 'false') + '" aria-label="Sohbet geçmişini aç">' + icon("panel") + '</button>',
+    '<button class="icon-button toolbar-history" data-action="history-drawer-toggle" aria-controls="history-drawer" aria-expanded="' + (state.historyDrawerOpen ? 'true' : 'false') + '" aria-label="MynAssistant panelini aç">' + icon("panel") + '</button>',
     '<button class="theme-pill" data-action="toggle-theme" aria-label="Temayı değiştir">' + icon(state.theme === "dark" ? "sun" : "moon") + '<span>' + (state.theme === "dark" ? 'Açık' : 'Koyu') + '</span></button>',
     '</header>'
   ].join("");
