@@ -1129,6 +1129,8 @@ function renderTargetDialog() {
 
 function isAndroidBrowser() { return /Android/i.test(navigator.userAgent); }
 
+let lastRenderedAssistantTailKey = "";
+
 function render() {
   setTheme(state.theme);
   document.body.classList.toggle("history-drawer-open", state.historyDrawerOpen);
@@ -1148,7 +1150,30 @@ function render() {
     ${renderTargetDialog()}
   `;
   const chatMessages = document.getElementById("assistant-chat-messages");
-  if (chatMessages) chatMessages.scrollTop = chatMessages.scrollHeight;
+  const tailMessage = state.assistantMessages[state.assistantMessages.length - 1];
+  const tailKey = state.page === "home" && state.composerMode === "chat" && tailMessage
+    ? [state.assistantSessionId, tailMessage.role, tailMessage.content].join("|")
+    : "";
+  const chatTailChanged = tailKey !== lastRenderedAssistantTailKey;
+  lastRenderedAssistantTailKey = tailKey;
+
+  if (chatMessages && chatTailChanged) {
+    requestAnimationFrame(() => {
+      const messagesContainer = document.getElementById("assistant-chat-messages");
+      const messageElements = messagesContainer?.querySelectorAll(".assistant-message");
+      const latestMessage = messageElements?.[messageElements.length - 1];
+      if (!latestMessage) return;
+
+      const composer = document.querySelector(".composer-wrap");
+      const composerHeight = Math.max(0, composer?.getBoundingClientRect().height || 0);
+      const targetBottom = latestMessage.getBoundingClientRect().bottom + window.scrollY;
+      const visibleBottom = Math.max(120, window.innerHeight - composerHeight - 20);
+      window.scrollTo({
+        top: Math.max(0, targetBottom - visibleBottom),
+        behavior: "smooth"
+      });
+    });
+  }
 }
 
 function subscribeDevices() {
