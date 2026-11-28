@@ -10,6 +10,7 @@ import {
   addDoc, serverTimestamp, Timestamp, setDoc
 } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
+import { renderWeatherCard } from "./weather-card.mjs";
 
 const APP_VERSION = "0.3.0-web";
 const MAX_TRANSFER_BYTES = 500_000;
@@ -460,7 +461,9 @@ function renderAssistantConversation() {
   const messages = state.assistantMessages.map(message => {
     const role = message.role === "user" ? "user" : "assistant";
     const label = role === "user" ? "Sen" : "MynAssistant";
-    return '<article class="assistant-message assistant-message--' + role + '"><span class="assistant-message-label">' + label + '</span><p>' + esc(message.content) + '</p></article>';
+    const weatherCard = role === "assistant" ? renderWeatherCard(message.content) : null;
+    const messageBody = weatherCard || '<p>' + esc(message.content) + '</p>';
+    return '<article class="assistant-message assistant-message--' + role + '"><span class="assistant-message-label">' + label + '</span>' + messageBody + '</article>';
   }).join("");
   const emptyState = state.assistantMessages.length
     ? ""
