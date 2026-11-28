@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseWeatherReply, renderWeatherCard } from "../weather-card.js";
+import { parseWeatherReply, renderWeatherCard } from "../weather-card.mjs";
 
 const validReply = [
   "🌦️ Istanbul, Turkey",
