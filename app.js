@@ -1103,7 +1103,7 @@ function renderComposer() {
     '</form>' +
     (chatMode
       ? '<p class="muted tiny composer-hint">' + (state.user ? "Sohbetlerin bu tarayıcıda hesabına bağlı saklanır ve tekrar açılabilir." : "Soru-cevap özelliği için giriş yapman gerekir.") + '</p>' +
-         (state.weatherLocationBusy ? '<p class="weather-location-status" role="status">Cihaz konumu alınıyor…</p>' : state.weatherLocation ? '<p class="weather-location-status is-active" role="status">Konum hazır · yalnızca hava durumu sorularında kullanılır. <button type="button" data-action="weather-location-toggle">Kapat</button></p>' : '')
+         (state.weatherLocationBusy ? '<p class="weather-location-status" role="status">Cihaz konumu alınıyor…</p>' : state.weatherLocation ? (state.weatherLocation.source === "ip" ? '<p class="weather-location-status is-active is-approximate" role="status">Yaklaşık konum hazır · IP üzerinden şehir düzeyinde tahmin. <button type="button" data-action="weather-location-toggle">Kapat</button></p>' : '<p class="weather-location-status is-active" role="status">Cihaz konumu hazır · yalnızca hava durumu sorularında kullanılır. <button type="button" data-action="weather-location-toggle">Kapat</button></p>') : '')
       : (!state.user ? '<p class="muted tiny" style="text-align:center;margin:7px 0 0">Bulut cihazlarına komut göndermek için MynAssistant hesabına giriş yap.</p>' : "")) +
     (!chatMode && state.feedback ? '<p class="muted tiny" role="status" style="text-align:center;margin:7px 0 0">' + esc(state.feedback) + '</p>' : "") +
     '</div>';
@@ -1394,7 +1394,7 @@ function looksLikeWeatherQuestionForLocation(value) {
     /\b(?:nasıl|kaç|derece|bugün|yarın|şimdi|var\s+m[ıiuü]|yağ|tahmin|forecast|today|tomorrow|now)\b/iu.test(text);
 }
 
-function toggleWeatherLocation() {
+async function toggleWeatherLocation() {
   if (state.weatherLocationBusy || state.assistantBusy) return;
 
   if (state.weatherLocation) {
@@ -1404,53 +1404,97 @@ function toggleWeatherLocation() {
     return;
   }
 
+  const useApproximateIpLocation = reason => {
+    state.weatherLocation = {source:"ip"};
+    state.weatherLocationBusy = false;
+    const message = reason === "unsupported"
+      ? "Bu tarayıcı cihaz konumu vermiyor. İzin verdiğin için yaklaşık şehir konumu IP üzerinden denenecek."
+      : "Cihaz konumu alınamadı. Yaklaşık şehir konumu IP üzerinden denenecek.";
+    showToast(message);
+    render();
+  };
+
+  // HTTPS geolocation can still fail when Windows Location Services are disabled.
+  // The user explicitly enabled this control, so allow a clearly-labelled IP-level fallback.
   if (!window.isSecureContext || !navigator.geolocation) {
-    showToast("Konum özelliği için HTTPS destekli ve konum erişimine izin veren bir tarayıcı kullan.");
+    useApproximateIpLocation("unsupported");
     return;
   }
 
   state.weatherLocationBusy = true;
   render();
 
-  navigator.geolocation.getCurrentPosition(position => {
-    const latitude = Number(position?.coords?.latitude);
-    const longitude = Number(position?.coords?.longitude);
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
-        latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
-      state.weatherLocation = null;
+  try {
+    const permission = navigator.permissions?.query
+      ? await navigator.permissions.query({name:"geolocation"})
+      : null;
+    if (permission?.state === "denied") {
       state.weatherLocationBusy = false;
-      showToast("Tarayıcı geçerli bir konum döndürmedi. Şehir adını yazabilirsin.");
+      showToast("Konum izni engellenmiş. Chrome site izinlerinde ve Windows Gizlilik > Konum ayarlarında bu siteye/Chrome'a izin ver; istersen yaklaşık konum için şehir adını da yazabilirsin.");
       render();
       return;
     }
+  } catch {
+    // Permissions API is not supported in every browser. getCurrentPosition remains authoritative.
+  }
 
-    // Keep only coarse coordinates in memory. Never persist or display precise coordinates.
-    state.weatherLocation = {
-      latitude: Math.round(latitude * 100) / 100,
-      longitude: Math.round(longitude * 100) / 100
-    };
+  let settled = false;
+  let watchdog = 0;
+  const finish = (location, message) => {
+    if (settled) return;
+    settled = true;
+    if (watchdog) window.clearTimeout(watchdog);
+    state.weatherLocation = location;
     state.weatherLocationBusy = false;
-    showToast("Konum hazır. Yalnızca hava durumu sorularında kullanılacak.");
-    render();
-  }, error => {
-    state.weatherLocation = null;
-    state.weatherLocationBusy = false;
-    const message = error?.code === 1
-      ? "Konum izni verilmedi. Tarayıcı site ayarlarından izin verebilir veya şehir adını yazabilirsin."
-      : error?.code === 2
-        ? "Cihaz konumu belirlenemedi. GPS/konum servislerini kontrol et veya şehir adını yaz."
-        : error?.code === 3
-          ? "Konum isteği zaman aşımına uğradı. Tekrar deneyebilir veya şehir adını yazabilirsin."
-          : "Konum alınamadı. Şehir adını yazarak devam edebilirsin.";
     showToast(message);
     render();
-  }, {
-    enableHighAccuracy: false,
-    timeout: 12000,
-    maximumAge: 60000
-  });
-}
+  };
 
+  const useApproximate = () => {
+    finish(
+      {source:"ip"},
+      "Cihaz konumu zamanında alınamadı. Hava durumu için IP üzerinden yaklaşık şehir konumu kullanılacak."
+    );
+  };
+
+  watchdog = window.setTimeout(useApproximate, 30_000);
+
+  try {
+    navigator.geolocation.getCurrentPosition(position => {
+      if (settled) return;
+      const latitude = Number(position?.coords?.latitude);
+      const longitude = Number(position?.coords?.longitude);
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+          latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+        useApproximate();
+        return;
+      }
+
+      // Keep only coarse coordinates in memory. Never persist or display precise coordinates.
+      finish({
+        latitude: Math.round(latitude * 100) / 100,
+        longitude: Math.round(longitude * 100) / 100
+      }, "Cihaz konumu hazır. Yalnızca hava durumu sorularında kullanılacak.");
+    }, error => {
+      if (settled) return;
+      if (error?.code === 1) {
+        finish(null, "Konum izni reddedildi. Chrome site izinlerinde ve Windows Gizlilik > Konum ayarlarında erişimi açıp tekrar dene.");
+        return;
+      }
+      if (error?.code === 2 || error?.code === 3) {
+        useApproximate();
+        return;
+      }
+      useApproximate();
+    }, {
+      enableHighAccuracy: false,
+      timeout: 25_000,
+      maximumAge: 300_000
+    });
+  } catch {
+    useApproximate();
+  }
+}
 async function sendAssistantMessage(raw) {
   const content = String(raw || "").trim();
   if (!content) { showToast("Önce bir soru yaz."); return; }
@@ -1483,7 +1527,9 @@ async function sendAssistantMessage(raw) {
       content: message.content
     }));
     const locationForWeather = state.weatherLocation && looksLikeWeatherQuestionForLocation(content)
-      ? {latitude:state.weatherLocation.latitude,longitude:state.weatherLocation.longitude}
+      ? state.weatherLocation.source === "ip"
+        ? {useIpLocation:true}
+        : {latitude:state.weatherLocation.latitude,longitude:state.weatherLocation.longitude}
       : {};
     const response = await fetch("https://mynassistant-server.onrender.com/api/v1/assistant/chat", {
       method:"POST",

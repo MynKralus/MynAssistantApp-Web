@@ -1761,7 +1761,7 @@ body.history-drawer-open { overflow: hidden; }
 }
 .weather-forecast-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 .weather-forecast-day {
@@ -1861,11 +1861,126 @@ body.light-theme .weather-forecast-day {
   }
   .weather-current-summary { justify-content: flex-start; }
   .weather-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .weather-forecast-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .weather-forecast-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .weather-forecast-day { padding: 9px; }
 }
 @media (max-width: 350px) {
   .weather-metric-grid,
   .weather-forecast-grid { grid-template-columns: 1fr; }
   .weather-current-summary { flex-wrap: wrap; }
+}
+
+
+/* Color-coded weather symbols and three-day forecast widget */
+.weather-icon--sun { color: #f6bd4b; }
+.weather-icon--rain { color: #58b8f2; }
+.weather-icon--cloud { color: #9baec5; }
+.weather-icon--fog { color: #78c9c8; }
+.weather-icon--snow { color: #8bd8f2; }
+.weather-icon--thunder { color: #b59aff; }
+.weather-icon--wind { color: #58cdb9; }
+.weather-icon--gust { color: #a995ff; }
+.weather-icon--droplet { color: #63b7f5; }
+.weather-icon--thermometer { color: #ff8b72; }
+.weather-icon--location { color: #9aa8ff; }
+.weather-icon--clock,
+.weather-icon--calendar { color: #9eabc0; }
+
+.weather-current-icon.weather-icon--sun { color: #f6bd4b; }
+.weather-current-icon.weather-icon--rain { color: #58b8f2; }
+.weather-current-icon.weather-icon--cloud { color: #9baec5; }
+.weather-current-icon.weather-icon--fog { color: #78c9c8; }
+.weather-current-icon.weather-icon--snow { color: #8bd8f2; }
+.weather-current-icon.weather-icon--thunder { color: #b59aff; }
+
+.weather-metric-icon--thermometer {
+  color: #ff8b72;
+  background: rgba(255,139,114,.13);
+}
+.weather-metric-icon--droplet {
+  color: #63b7f5;
+  background: rgba(99,183,245,.13);
+}
+.weather-metric-icon--wind {
+  color: #58cdb9;
+  background: rgba(88,205,185,.13);
+}
+.weather-metric-icon--gust {
+  color: #a995ff;
+  background: rgba(169,149,255,.14);
+}
+.weather-metric-icon--rain {
+  color: #58b8f2;
+  background: rgba(88,184,242,.13);
+}
+.weather-metric-icon--sun {
+  color: #f6bd4b;
+  background: rgba(246,189,75,.14);
+}
+.weather-forecast-day {
+  min-height: 142px;
+  gap: 9px;
+  background:
+    linear-gradient(160deg, rgba(139,156,255,.055), transparent 65%),
+    color-mix(in srgb, var(--panel) 88%, transparent);
+}
+.weather-forecast-day-label {
+  min-height: 26px;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+.weather-forecast-day-label .weather-icon {
+  width: 18px;
+  height: 18px;
+}
+.weather-forecast-temperatures {
+  justify-content: space-between;
+  gap: 6px;
+}
+.weather-forecast-temperatures strong { font-size: clamp(13px, 2vw, 17px); }
+.weather-forecast-rain {
+  color: #66baf4;
+  font-variant-numeric: tabular-nums;
+}
+.weather-forecast-condition {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  line-height: 1.35;
+}
+.weather-forecast-condition-icon {
+  display: inline-grid;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  place-items: center;
+}
+.weather-forecast-condition-icon .weather-icon { width: 18px; height: 18px; }
+.weather-live-pill--approximate {
+  border-color: rgba(242,191,107,.3);
+  background: rgba(242,191,107,.1);
+  color: #e8b45f;
+}
+.weather-location-accuracy {
+  flex: 1 1 100%;
+  margin: 0;
+  color: #d7a95c;
+  font-size: 10px;
+  line-height: 1.45;
+}
+.weather-location-status.is-approximate { color: #e8b45f; }
+body.light-theme .weather-location-accuracy { color: #97651a; }
+body.light-theme .weather-live-pill--approximate {
+  border-color: rgba(151,101,26,.24);
+  background: rgba(242,191,107,.14);
+  color: #97651a;
+}
+@media (max-width: 390px) {
+  .weather-forecast-grid { gap: 5px; }
+  .weather-forecast-day { min-height: 134px; padding: 7px; }
+  .weather-forecast-day-label { gap: 4px; font-size: 10px; }
+  .weather-forecast-temperatures small { font-size: 8px; }
+  .weather-forecast-rain { font-size: 9px; }
+  .weather-forecast-condition { font-size: 9px; }
 }
