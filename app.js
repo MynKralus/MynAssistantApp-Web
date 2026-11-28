@@ -28,6 +28,8 @@ const NAV = [
 ];
 const ICONS = {
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  panel: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/>',
+  chat: '<path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l-1 2v-5.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 10h8M8 14h5"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
   home: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
@@ -167,35 +169,52 @@ function startNewAssistantSession() {
   state.assistantSessionId = session.id;
   state.assistantMessages = [];
   state.assistantError = "";
+  state.page = "home";
+  state.composerMode = "chat";
+  state.historyDrawerOpen = false;
   persistAssistantSessions(false);
   render();
   showToast("Yeni sohbet başlatıldı. Önceki sohbetin geçmişte saklandı.");
 }
 function switchAssistantSession(sessionId) {
-  if (!state.user || state.assistantBusy || !sessionId || sessionId === state.assistantSessionId) return;
+  if (!state.user || state.assistantBusy || !sessionId) return;
+  if (sessionId === state.assistantSessionId) {
+    state.historyDrawerOpen = false;
+    render();
+    return;
+  }
   persistAssistantSessions();
   const session = state.assistantSessions.find(item => item.id === sessionId);
   if (!session) return;
   state.assistantSessionId = session.id;
   state.assistantMessages = session.messages.slice(-MAX_ASSISTANT_MESSAGES);
   state.assistantError = "";
+  state.page = "home";
+  state.composerMode = "chat";
+  state.historyDrawerOpen = false;
   persistAssistantSessions(false);
   render();
 }
-function deleteAssistantSession() {
-  if (!state.user || state.assistantBusy) return;
-  const current = state.assistantSessions.find(session => session.id === state.assistantSessionId);
-  const title = current?.title || "Bu sohbet";
+function deleteAssistantSession(sessionId = state.assistantSessionId) {
+  if (!state.user || state.assistantBusy || !sessionId) return;
+  const target = state.assistantSessions.find(session => session.id === sessionId);
+  if (!target) return;
+  const title = target.title || "Bu sohbet";
   if (!confirm('"' + title + '" sohbetinin bu tarayıcıdaki geçmişi silinsin mi?')) return;
 
-  state.assistantSessions = state.assistantSessions.filter(session => session.id !== state.assistantSessionId);
-  let next = state.assistantSessions[0];
-  if (!next) {
-    next = createAssistantSession();
-    state.assistantSessions = [next];
+  const deletingActiveSession = target.id === state.assistantSessionId;
+  state.assistantSessions = state.assistantSessions.filter(session => session.id !== target.id);
+  if (deletingActiveSession) {
+    let next = state.assistantSessions[0];
+    if (!next) {
+      next = createAssistantSession();
+      state.assistantSessions = [next];
+    }
+    state.assistantSessionId = next.id;
+    state.assistantMessages = next.messages.slice(-MAX_ASSISTANT_MESSAGES);
+    state.page = "home";
+    state.composerMode = "chat";
   }
-  state.assistantSessionId = next.id;
-  state.assistantMessages = next.messages.slice(-MAX_ASSISTANT_MESSAGES);
   state.assistantError = "";
   persistAssistantSessions(false);
   render();
@@ -215,7 +234,7 @@ const state = {
   phoneEditOpen: false, phoneNumberDraft: "", phoneVerificationId: "", phoneCodeDraft: "", phoneBusy: false,
   profilePhotoBusy: false, remoteTouchpadEnabled: storageGet("myn-remote-touchpad", "true") !== "false",
   remoteKeyboardEnabled: storageGet("myn-remote-keyboard", "true") !== "false",
-  theme: storageGet("myn-theme", "dark"), drawerOpen: false,
+  theme: storageGet("myn-theme", "dark"), drawerOpen: false, historyDrawerOpen: false,
   devices: [], devicesLoading: false, devicesError: "",
   profile: null, profileBusy: false, profileMessage: "",
   selectedDeviceId: storageGet("myn-selected-device", ""),
@@ -321,6 +340,7 @@ function navigate(page) {
   if (state.page === "remote" && page !== "remote") stopScreenPreview();
   state.page = page;
   state.drawerOpen = false;
+  state.historyDrawerOpen = false;
   if (page === "remote") startScreenPreview();
   render();
   window.scrollTo({top:0, behavior:"smooth"});
@@ -349,6 +369,47 @@ function renderDrawer() {
     '<p class="muted tiny" style="text-align:center;margin:12px 0 0">MynAssistant • Android 0.6.3 • Web</p></div></aside>';
 }
 
+function renderHistoryDrawer() {
+  const sessionItems = state.user
+    ? state.assistantSessions.map(session => {
+        const active = session.id === state.assistantSessionId;
+        const title = session.title || "Sohbet";
+        return '<div class="history-session-row">' +
+          '<button type="button" class="history-session ' + (active ? 'active' : '') + '" data-action="switch-assistant-session" data-id="' + esc(session.id) + '" ' + (state.assistantBusy ? 'disabled' : '') + '>' +
+            '<span class="history-session-mark">' + icon("chat") + '</span>' +
+            '<span class="history-session-copy"><strong>' + esc(title) + '</strong><small>' + esc(fmtDate(session.updatedAt)) + '</small></span>' +
+          '</button>' +
+          '<button type="button" class="history-session-delete" data-action="delete-assistant-session" data-id="' + esc(session.id) + '" aria-label="' + esc(title) + ' sohbetini sil" title="Sohbeti sil" ' + (state.assistantBusy ? 'disabled' : '') + '>' + icon("trash") + '</button>' +
+        '</div>';
+      }).join("")
+    : '<div class="history-empty"><strong>Sohbet geçmişin burada görünecek.</strong><p>Sohbetlerini kaydetmek ve farklı oturumlar arasında geçiş yapmak için hesabınla giriş yap.</p><button class="button secondary full" type="button" data-page="auth">Giriş yap</button></div>';
+
+  const emptyState = state.user && !state.assistantSessions.length
+    ? '<div class="history-empty"><strong>Henüz sohbet yok.</strong><p>Yeni sohbet oluşturarak başlayabilirsin.</p></div>'
+    : "";
+  const user = state.user;
+  const accountImage = user?.photoURL
+    ? '<img class="history-avatar" src="' + esc(user.photoURL) + '" alt="" referrerpolicy="no-referrer">'
+    : '<img class="history-avatar" src="./mynassistant-logo.webp" alt="">';
+
+  return '<div class="history-backdrop ' + (state.historyDrawerOpen ? '' : 'hidden') + '" data-action="history-drawer-close" aria-hidden="true"></div>' +
+    '<aside class="history-drawer ' + (state.historyDrawerOpen ? 'open' : '') + '" id="history-drawer" aria-label="Sohbet geçmişi" aria-hidden="' + (!state.historyDrawerOpen) + '" ' + (state.historyDrawerOpen ? '' : 'inert') + ' tabindex="-1">' +
+      '<div class="history-drawer-head">' +
+        '<div class="history-brand"><img src="./mynassistant-logo.webp" alt=""><div><strong>MynAssistant</strong><span>Sohbet geçmişi</span></div></div>' +
+        '<button class="icon-button" id="history-drawer-close" type="button" data-action="history-drawer-close" aria-label="Paneli kapat">' + icon("close") + '</button>' +
+      '</div>' +
+      (user
+        ? '<button class="history-new-chat" type="button" data-action="new-assistant-session" ' + (state.assistantBusy ? 'disabled' : '') + '>' + icon("plus") + '<span>Yeni sohbet</span></button>'
+        : '<button class="history-new-chat" type="button" data-page="auth">' + icon("user") + '<span>Giriş yap</span></button>') +
+      '<div class="history-section-heading"><span>YAKIN ZAMANLAR</span><small>' + (user ? state.assistantSessions.length + ' / ' + MAX_ASSISTANT_SESSIONS : 'HESAP GEREKLİ') + '</small></div>' +
+      '<div class="history-session-list">' + (sessionItems || emptyState) + '</div>' +
+      '<div class="history-footer">' +
+        '<div class="history-account">' + accountImage + '<div><strong>' + esc(user?.displayName || (user?.email ? user.email.split('@')[0] : 'Misafir')) + '</strong><span>' + esc(user?.email || 'Giriş yapılmadı') + '</span></div></div>' +
+        '<p>Sohbet geçmişi yalnızca bu tarayıcıda saklanır.</p>' +
+      '</div>' +
+    '</aside>';
+}
+
 function renderHeader() {
   const online = onlinePcDevices().length;
   return [
@@ -357,6 +418,7 @@ function renderHeader() {
     '<div class="topbar-spacer"></div>',
     '<button class="toolbar-remote" data-page="remote" aria-label="PC Kumandası">' + icon("remote") + '</button>',
     '<span class="header-online-dot ' + (online ? 'online' : '') + '" title="' + online + ' çevrimiçi Windows cihazı"></span>',
+    '<button class="icon-button toolbar-history" data-action="history-drawer-toggle" aria-controls="history-drawer" aria-expanded="' + (state.historyDrawerOpen ? 'true' : 'false') + '" aria-label="Sohbet geçmişini aç">' + icon("panel") + '</button>',
     '<button class="theme-pill" data-action="toggle-theme" aria-label="Temayı değiştir">' + icon(state.theme === "dark" ? "sun" : "moon") + '<span>' + (state.theme === "dark" ? 'Açık' : 'Koyu') + '</span></button>',
     '</header>'
   ].join("");
@@ -393,22 +455,6 @@ function renderDeviceCard(device, showActions = true) {
 
 function renderAssistantConversation() {
   if (state.composerMode !== "chat") return "";
-  const activeSession = state.assistantSessions.find(session => session.id === state.assistantSessionId);
-  const questionCount = state.assistantMessages.filter(message => message.role === "user").length;
-  const sessionControls = state.user
-    ? '<div class="assistant-chat-toolbar">' +
-        '<div class="assistant-chat-session-meta"><strong>Sohbet geçmişi</strong><span>' + questionCount + ' soru · ' + state.assistantSessions.length + ' kayıtlı sohbet</span></div>' +
-        '<div class="assistant-chat-session-actions">' +
-          '<select class="select assistant-chat-session-select" id="assistant-session-picker" aria-label="Kayıtlı sohbetler" ' + (state.assistantBusy ? "disabled" : "") + '>' +
-            state.assistantSessions.map(session => '<option value="' + esc(session.id) + '" ' + (session.id === state.assistantSessionId ? "selected" : "") + '>' +
-              esc((session.title || "Sohbet") + " · " + fmtDate(session.updatedAt)) +
-            '</option>').join("") +
-          '</select>' +
-          '<button class="button secondary small-button" type="button" data-action="new-assistant-session" ' + (state.assistantBusy ? "disabled" : "") + '>+ Yeni sohbet</button>' +
-          '<button class="button ghost small-button" type="button" data-action="delete-assistant-session" ' + (state.assistantBusy || !activeSession ? "disabled" : "") + '>Sil</button>' +
-        '</div>' +
-      '</div>'
-    : "";
   const messages = state.assistantMessages.map(message => {
     const role = message.role === "user" ? "user" : "assistant";
     const label = role === "user" ? "Sen" : "MynAssistant";
@@ -421,7 +467,6 @@ function renderAssistantConversation() {
     ? '<div class="assistant-chat-login"><span>Soru sormak için MynAssistant hesabınla giriş yap.</span><button class="button secondary small-button" data-page="auth">Giriş yap</button></div>'
     : "";
   return '<section class="assistant-chat-panel" aria-label="MynAssistant sohbeti">' +
-    sessionControls +
     '<div class="assistant-chat-messages" id="assistant-chat-messages" aria-live="polite" aria-relevant="additions text">' +
       emptyState + messages +
       (state.assistantBusy ? '<div class="assistant-chat-typing" role="status"><span></span><span></span><span></span><small>MynAssistant yanıt hazırlıyor…</small></div>' : '') +
@@ -1082,6 +1127,7 @@ function isAndroidBrowser() { return /Android/i.test(navigator.userAgent); }
 
 function render() {
   setTheme(state.theme);
+  document.body.classList.toggle("history-drawer-open", state.historyDrawerOpen);
   const pages = {
     home: renderHome, auth: renderAuth, account: renderAccount,
     devices: renderDevices, remote: renderRemote, files: renderFiles,
@@ -1094,6 +1140,7 @@ function render() {
     <div class="workspace"><main class="app-main">${content}</main></div>
     ${renderComposer()}
     ${renderDrawer()}
+    ${renderHistoryDrawer()}
     ${renderTargetDialog()}
   `;
   const chatMessages = document.getElementById("assistant-chat-messages");
@@ -1777,8 +1824,21 @@ document.addEventListener("click", async event => {
       const device=currentDevice();
       if (!device || !isOnline(device)) throw new Error("Windows Agent çevrimdışı.");
       await enqueueCommand(device,button.dataset.command,{});
-    } else if (action === "drawer-open") { state.drawerOpen=true; render(); }
+    } else if (action === "drawer-open") { state.historyDrawerOpen=false; state.drawerOpen=true; render(); }
     else if (action === "drawer-close") { state.drawerOpen=false; render(); }
+    else if (action === "history-drawer-toggle") {
+      state.drawerOpen=false;
+      state.historyDrawerOpen=!state.historyDrawerOpen;
+      render();
+      if (state.historyDrawerOpen) document.getElementById("history-drawer-close")?.focus({preventScroll:true});
+      else document.querySelector(".toolbar-history")?.focus({preventScroll:true});
+    }
+    else if (action === "history-drawer-close") {
+      state.historyDrawerOpen=false;
+      render();
+      document.querySelector(".toolbar-history")?.focus({preventScroll:true});
+    }
+    else if (action === "switch-assistant-session") { switchAssistantSession(button.dataset.id); }
     else if (action === "account-list-toggle") { state.accountListExpanded=!state.accountListExpanded; render(); }
     else if (action === "choose-profile-photo") { document.getElementById("profile-photo-input")?.click(); }
     else if (action === "toggle-phone-form") { state.phoneEditOpen=!state.phoneEditOpen; render(); }
@@ -1792,7 +1852,7 @@ document.addEventListener("click", async event => {
     else if (action === "toggle-remote-keyboard") { state.remoteKeyboardEnabled=!state.remoteKeyboardEnabled; storageSet("myn-remote-keyboard",state.remoteKeyboardEnabled); render(); }
     else if (action === "approve-desktop-pairing") { await approveDesktopPairing(); }
     else if (action === "new-assistant-session") { startNewAssistantSession(); }
-    else if (action === "delete-assistant-session") { deleteAssistantSession(); }
+    else if (action === "delete-assistant-session") { deleteAssistantSession(button.dataset.id || state.assistantSessionId); }
     else if (action === "set-composer-mode") {
       const mode = button.dataset.mode;
       if (mode === "chat" || mode === "command") {
@@ -1860,6 +1920,18 @@ document.addEventListener("click", async event => {
     const message=error?.message || "İşlem tamamlanamadı.";
     state.feedback=message; showToast(message);
     if (state.page==="auth") render();
+  }
+});
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  if (state.historyDrawerOpen) {
+    state.historyDrawerOpen = false;
+    render();
+    document.querySelector(".toolbar-history")?.focus({preventScroll:true});
+  } else if (state.drawerOpen) {
+    state.drawerOpen = false;
+    render();
+    document.querySelector(".toolbar-menu")?.focus({preventScroll:true});
   }
 });
 document.addEventListener("submit", async event => {
