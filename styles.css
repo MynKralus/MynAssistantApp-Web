@@ -1524,3 +1524,38 @@ body.history-drawer-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .history-backdrop, .history-drawer { transition: none; }
 }
+
+
+/* Optional, one-shot browser location for weather questions */
+.round-action.weather-location-button {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+}
+.round-action.weather-location-button.active {
+  color: var(--accent);
+  background: var(--panel-3);
+  outline: 1px solid rgba(139,156,255,.38);
+}
+.weather-location-status {
+  margin: 6px 4px 0;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.45;
+  text-align: center;
+}
+.weather-location-status.is-active { color: var(--accent); }
+.weather-location-status button {
+  margin-left: 5px;
+  padding: 2px 5px;
+  border: 0;
+  color: var(--text);
+  background: transparent;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+@media (max-width: 380px) {
+  .round-action.weather-location-button { flex-basis: 36px; width: 36px; height: 38px; }
+  .composer-input-row { gap: 5px; }
+}

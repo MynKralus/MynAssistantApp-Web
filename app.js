@@ -40,6 +40,7 @@ const ICONS = {
   folder: '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
   mic: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/>',
+  location: '<path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
   monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8m-4-4v4"/>',
   volume: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9a5 5 0 0 1 0 6m2-9a9 9 0 0 1 0 12"/>',
   mute: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="m17 9 5 6m0-6-5 6"/>',
@@ -243,6 +244,7 @@ const state = {
   composerMode: storageGet("myn-composer-mode", "chat") === "command" ? "command" : "chat",
   assistantMessages: [], assistantSessions: [], assistantSessionId: "",
   assistantBusy: false, assistantError: "",
+  weatherLocation: null, weatherLocationBusy: false,
   feedback: "", logs: loadLogs(),
   fileListing: null, filesDeviceId: "", filesLoading: false,
   filePath: "", remoteScreenEnabled: true, speechBusy: false,
@@ -1092,11 +1094,13 @@ function renderComposer() {
         ? '<div class="composer-top"><span class="composer-context-label">MynAssistant • Genel sohbet</span></div>'
         : '<div class="composer-top"><button type="button" class="composer-target" data-action="open-target-picker">' + icon("plus") + '<span>' + esc(commandTargetLabel()) + '</span><span class="target-chevron">⌄</span></button><span class="muted tiny composer-target-description">' + esc(targetDescription) + '</span></div>') +
       '<div class="composer-input-row"><input class="composer-input" id="command-input" maxlength="' + maxLength + '" autocomplete="off" placeholder="' + placeholder + '" value="' + esc(state.commandText) + '" ' + (sending ? "disabled" : "") + '>' +
-      '<button type="button" class="round-action" data-action="speech-start" title="Sesli giriş" ' + (("SpeechRecognition" in window || "webkitSpeechRecognition" in window) ? "" : "disabled") + '>' + icon("mic") + '</button>' +
+      (chatMode ? '<button type="button" class="round-action weather-location-button ' + (state.weatherLocation ? "active" : "") + '" data-action="weather-location-toggle" aria-label="' + (state.weatherLocation ? "Konum kullanımını kapat" : "Konumumu kullan") + '" aria-pressed="' + Boolean(state.weatherLocation) + '" title="' + (state.weatherLocation ? "Konum açık · kapat" : "Hava durumu için konumumu kullan") + '" ' + (sending || state.weatherLocationBusy ? "disabled" : "") + '>' + icon("location") + '</button>' : '') +
+       '<button type="button" class="round-action" data-action="speech-start" title="Sesli giriş" ' + (("SpeechRecognition" in window || "webkitSpeechRecognition" in window) ? "" : "disabled") + '>' + icon("mic") + '</button>' +
       '<button type="submit" class="round-action primary" aria-label="' + (chatMode ? "Soruyu gönder" : "Komutu gönder") + '" ' + (sending ? "disabled" : "") + '>' + icon("send") + '</button></div>' +
     '</form>' +
     (chatMode
-      ? '<p class="muted tiny composer-hint">' + (state.user ? "Sohbetlerin bu tarayıcıda hesabına bağlı saklanır ve tekrar açılabilir." : "Soru-cevap özelliği için giriş yapman gerekir.") + '</p>'
+      ? '<p class="muted tiny composer-hint">' + (state.user ? "Sohbetlerin bu tarayıcıda hesabına bağlı saklanır ve tekrar açılabilir." : "Soru-cevap özelliği için giriş yapman gerekir.") + '</p>' +
+         (state.weatherLocationBusy ? '<p class="weather-location-status" role="status">Cihaz konumu alınıyor…</p>' : state.weatherLocation ? '<p class="weather-location-status is-active" role="status">Konum hazır · yalnızca hava durumu sorularında kullanılır. <button type="button" data-action="weather-location-toggle">Kapat</button></p>' : '')
       : (!state.user ? '<p class="muted tiny" style="text-align:center;margin:7px 0 0">Bulut cihazlarına komut göndermek için MynAssistant hesabına giriş yap.</p>' : "")) +
     (!chatMode && state.feedback ? '<p class="muted tiny" role="status" style="text-align:center;margin:7px 0 0">' + esc(state.feedback) + '</p>' : "") +
     '</div>';
@@ -1356,6 +1360,69 @@ async function sendTextCommand(raw) {
   try { await enqueueCommand(device,"text_command",{text:commandText}); } catch {}
 }
 
+function looksLikeWeatherQuestionForLocation(value) {
+  const text = String(value || "");
+  return /\b(?:hava(?:\s+durumu)?|weather|forecast|yağmur|yağış|kar|sıcaklık|derece|rüzgâr|rüzgar|nem|tahmin)\b/iu.test(text) &&
+    /\b(?:nasıl|kaç|derece|bugün|yarın|şimdi|var\s+m[ıiuü]|yağ|tahmin|forecast|today|tomorrow|now)\b/iu.test(text);
+}
+
+function toggleWeatherLocation() {
+  if (state.weatherLocationBusy || state.assistantBusy) return;
+
+  if (state.weatherLocation) {
+    state.weatherLocation = null;
+    showToast("Konum kullanımı kapatıldı.");
+    render();
+    return;
+  }
+
+  if (!window.isSecureContext || !navigator.geolocation) {
+    showToast("Konum özelliği için HTTPS destekli ve konum erişimine izin veren bir tarayıcı kullan.");
+    return;
+  }
+
+  state.weatherLocationBusy = true;
+  render();
+
+  navigator.geolocation.getCurrentPosition(position => {
+    const latitude = Number(position?.coords?.latitude);
+    const longitude = Number(position?.coords?.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+        latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+      state.weatherLocation = null;
+      state.weatherLocationBusy = false;
+      showToast("Tarayıcı geçerli bir konum döndürmedi. Şehir adını yazabilirsin.");
+      render();
+      return;
+    }
+
+    // Keep only coarse coordinates in memory. Never persist or display precise coordinates.
+    state.weatherLocation = {
+      latitude: Math.round(latitude * 100) / 100,
+      longitude: Math.round(longitude * 100) / 100
+    };
+    state.weatherLocationBusy = false;
+    showToast("Konum hazır. Yalnızca hava durumu sorularında kullanılacak.");
+    render();
+  }, error => {
+    state.weatherLocation = null;
+    state.weatherLocationBusy = false;
+    const message = error?.code === 1
+      ? "Konum izni verilmedi. Tarayıcı site ayarlarından izin verebilir veya şehir adını yazabilirsin."
+      : error?.code === 2
+        ? "Cihaz konumu belirlenemedi. GPS/konum servislerini kontrol et veya şehir adını yaz."
+        : error?.code === 3
+          ? "Konum isteği zaman aşımına uğradı. Tekrar deneyebilir veya şehir adını yazabilirsin."
+          : "Konum alınamadı. Şehir adını yazarak devam edebilirsin.";
+    showToast(message);
+    render();
+  }, {
+    enableHighAccuracy: false,
+    timeout: 12000,
+    maximumAge: 60000
+  });
+}
+
 async function sendAssistantMessage(raw) {
   const content = String(raw || "").trim();
   if (!content) { showToast("Önce bir soru yaz."); return; }
@@ -1387,11 +1454,14 @@ async function sendAssistantMessage(raw) {
       role: message.role === "assistant" ? "assistant" : "user",
       content: message.content
     }));
+    const locationForWeather = state.weatherLocation && looksLikeWeatherQuestionForLocation(content)
+      ? {latitude:state.weatherLocation.latitude,longitude:state.weatherLocation.longitude}
+      : {};
     const response = await fetch("https://mynassistant-server.onrender.com/api/v1/assistant/chat", {
       method:"POST",
       signal:controller.signal,
       headers:{Accept:"application/json","Content-Type":"application/json",Authorization:"Bearer "+token},
-      body:JSON.stringify({messages})
+      body:JSON.stringify({messages,...locationForWeather})
     });
     if (state.user?.uid !== requestUid) return;
     const body = await response.json().catch(() => ({}));
@@ -1839,6 +1909,7 @@ document.addEventListener("click", async event => {
       document.querySelector(".toolbar-history")?.focus({preventScroll:true});
     }
     else if (action === "switch-assistant-session") { switchAssistantSession(button.dataset.id); }
+    else if (action === "weather-location-toggle") { toggleWeatherLocation(); }
     else if (action === "account-list-toggle") { state.accountListExpanded=!state.accountListExpanded; render(); }
     else if (action === "choose-profile-photo") { document.getElementById("profile-photo-input")?.click(); }
     else if (action === "toggle-phone-form") { state.phoneEditOpen=!state.phoneEditOpen; render(); }
