@@ -59,7 +59,7 @@ function parseWeatherForecast(line) {
 
 export function parseWeatherReply(content) {
   if (typeof content !== "string" ||
-      !/(?:WeatherAPI\.com|Open-Meteo)/.test(content) ||
+      !content.includes("WeatherAPI.com") ||
       !content.includes("Son ölçüm güncellemesi:")) {
     return null;
   }
@@ -75,8 +75,7 @@ export function parseWeatherReply(content) {
     condition: "",
     metrics: [],
     forecast: [],
-    note: "",
-    provider: content.includes("Kaynak: Open-Meteo") ? "Open-Meteo" : "WeatherAPI.com"
+    note: ""
   };
 
   const metricDefinitions = [
@@ -203,9 +202,7 @@ export function renderWeatherCard(content) {
     '</div>' +
     forecastSection +
     '<footer class="weather-card-footer">' +
-      (weather.provider === "Open-Meteo"
-        ? '<a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo · Veri kaynağı</a>'
-        : '<a href="https://www.weatherapi.com/" target="_blank" rel="noopener noreferrer">WeatherAPI.com · Veri kaynağı</a>') +
+      '<a href="https://www.weatherapi.com/" target="_blank" rel="noopener noreferrer">WeatherAPI.com · Veri kaynağı</a>' +
       accuracyNote +
       note +
     '</footer>' +
