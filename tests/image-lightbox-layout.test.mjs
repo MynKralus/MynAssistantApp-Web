@@ -25,6 +25,19 @@ test("title, close and download controls are pinned to the requested image corne
   assert.match(css, /\.generated-image-lightbox__canvas\s*\{[^}]*position:\s*relative;/s);
 });
 
+test("dialog hugs the image instead of reserving empty viewport-width side panels", () => {
+  assert.match(css, /\.generated-image-lightbox\s*\{[^}]*width:\s*fit-content;[^}]*max-width:\s*min\(84vw, 900px\);/s);
+  assert.match(css, /\.generated-image-lightbox__frame\s*\{[^}]*width:\s*fit-content;/s);
+  assert.match(css, /\.generated-image-lightbox__stage\s*\{[^}]*width:\s*fit-content;/s);
+});
+
+test("preview image is slightly smaller and the page behind it is visibly blurred", () => {
+  assert.match(css, /\.generated-image-lightbox__image\s*\{[^}]*max-width:\s*min\(74vw, 560px\);[^}]*max-height:\s*78dvh;/s);
+  assert.match(css, /\.generated-image-lightbox::backdrop\s*\{[^}]*background:\s*rgba\(4,6,12,\.58\);[^}]*-webkit-backdrop-filter:\s*blur\(14px\)[^}]*backdrop-filter:\s*blur\(14px\)/s);
+  assert.match(css, /@media \(max-width: 600px\)/);
+  assert.match(css, /env\(safe-area-inset-bottom/);
+});
+
 test("lightbox keeps same-page close, keyboard and focus-return behavior", () => {
   assert.match(app, /dialog\.showModal\(\)/);
   assert.match(app, /if \(event\.target === dialog\) closeGeneratedImageLightbox\(\)/);
