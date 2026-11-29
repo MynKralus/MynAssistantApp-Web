@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  isImageActionMessage,
   isExplicitImageRequest,
   shouldShowImageGenerationWait,
   isSafeGeneratedImageUrl
@@ -11,6 +12,14 @@ test("detects direct Turkish and English image creation requests", () => {
   assert.equal(isExplicitImageRequest("High School DxD için bir illustration generate"), true);
   assert.equal(isExplicitImageRequest("Draw a blue phoenix image."), true);
   assert.equal(isExplicitImageRequest("Hava durumu nasıl?"), false);
+});
+
+test("recognizes saved legacy image actions without showing their raw JSON", () => {
+  assert.equal(
+    isImageActionMessage('{"action":"dalle.text2im","action_input":"..."}'),
+    true
+  );
+  assert.equal(isImageActionMessage("Merhaba, görsel hakkında soru sorabilirsin."), false);
 });
 
 test("shows an image-specific wait message for a short follow-up to a pending image action", () => {
