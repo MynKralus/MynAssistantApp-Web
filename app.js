@@ -527,7 +527,7 @@ function renderAssistantConversation() {
               '<img src="' + esc(imageUrl) + '" alt="' + esc(imageAlt) + '" loading="eager" fetchpriority="high" decoding="async">' +
             '</a>' +
           '</figure>' +
-          (downloadUrl ? '<a class="assistant-image-download" href="' + esc(downloadUrl) + '" download="mynassistant-generated-image.' + downloadExtension + '" aria-label="Görseli indir" title="Görseli indir">' +
+          (downloadUrl ? '<a class="assistant-image-download" href="' + esc(downloadUrl) + '" download="mynassistant-generated-image.' + downloadExtension + '" aria-label="Görseli indir">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg>' +
           '</a>' : '') +
         '</div>'
