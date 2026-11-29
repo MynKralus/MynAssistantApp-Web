@@ -50,6 +50,9 @@ jobs:
           node --input-type=module --check < app.js
           node --check service-worker.js
 
+      - name: Run web unit tests
+        run: node --test tests/*.test.mjs
+
       - name: Validate PWA manifest
         run: python -m json.tool manifest.webmanifest > /dev/null
 
