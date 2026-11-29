@@ -519,7 +519,7 @@ function renderAssistantConversation() {
       ? message.imageAlt.slice(0,500)
       : "MynAssistant tarafından oluşturulan görsel";
     const downloadUrl = imageUrl ? getGeneratedImageDownloadUrl(imageUrl) : "";
-    const downloadExtension = imageUrl && /\\.png(?:$|[?#])/i.test(imageUrl) ? "png" : "jpg";
+    const downloadExtension = imageUrl ? (new URL(imageUrl).pathname.toLowerCase().endsWith(".png") ? "png" : "jpg") : "jpg";
     const imageMarkup = imageUrl
       ? '<div class="assistant-generated-image-result">' +
           '<figure class="assistant-generated-image">' +
