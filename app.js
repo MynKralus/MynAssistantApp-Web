@@ -529,7 +529,7 @@ function renderAssistantConversation() {
           '</figure>' +
           (downloadUrl ? '<a class="assistant-image-download" href="' + esc(downloadUrl) + '" download="mynassistant-generated-image.' + downloadExtension + '" aria-label="Görseli indir" title="Görseli indir">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg>' +
-            '<span class="sr-only">Görseli indir</span></a>' : '') +
+          '</a>' : '') +
         '</div>'
       : "";
     const textMarkup = message.content ? '<p>' + esc(message.content) + '</p>' : "";
