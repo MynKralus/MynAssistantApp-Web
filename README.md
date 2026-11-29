@@ -37,10 +37,12 @@ Ana sayfada giriş yaptıktan sonra **Soru sor** moduyla genel yapay zekâ sohbe
 
 Ayarlar masaüstünde dikey kategori menüsü, küçük ekranlarda yatay kaydırılabilir sekmeler kullanır. Standart buton ikonları sabit boyutlandırılır; sohbet ana sayfasında karşılama alanı mesajlaşma başlayınca kompakt başlığa dönüşür.
 
-## Ajan mimarisi hazırlığı
+## Ajan mimarisi
 
-- Web istemcisindeki `agent-registry.mjs` dosyası Claude ana beyinini ve uzman ajan envanterini tanımlar.
-- Bu katalog istemci tarafı metadata'dır; ajanların gerçek yürütülmesi backend sorumluluğundadır.
-- Claude için `ANTHROPIC_API_KEY` ve `ANTHROPIC_MODEL` yalnızca Render Environment'da tanımlanmalıdır.
-- Yeni ajan yönlendirmesi için backend arayüzü ve geriye uyumlu dağıtım sırası `docs/agent-orchestration-contract.md` içinde belgelenmiştir.
-- Mevcut `/api/v1/assistant/chat` endpoint'i ve cihazların Firebase komut protokolü bu aşamada değiştirilmemiştir.
+- Web'deki `agent-registry.mjs` dosyası Claude ana beyin ve kullanıcının seçtiği 11 uzman ajanı tanımlar.
+- **Ayarlar → Ajanlar**, Firebase ID token ile `GET /api/v1/agents/capabilities` çağırarak Render sunucusundan bağlantı durumlarını alır.
+- Claude için `ANTHROPIC_API_KEY` ve `ANTHROPIC_MODEL` yalnızca Render Environment'da saklanır. Claude anahtarının olmadığı kurulumlarda mevcut Cloudflare chat sağlayıcısı geriye dönük yedek olarak kalır.
+- Gmail, Calendar ve Drive işlemleri kullanıcı başına Google OAuth izni gerektirir; genel sunucu anahtarı kullanıcı posta kutusu veya Drive erişiminin yerine geçmez.
+- Sağlayıcı anahtarları frontend'e, Firebase istemci config dosyasına veya localStorage'a eklenmez.
+- Mevcut `POST /api/v1/assistant/chat` sözleşmesi ve Android/Windows Firebase cihaz protokolü korunur.
+
