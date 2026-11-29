@@ -287,7 +287,7 @@ const state = {
   assistantMessages: [], assistantSessions: [], assistantSessionId: "",
   assistantBusy: false, assistantError: "",
   agentCapabilities: null, agentCapabilitiesBusy: false, agentCapabilitiesError: "",
-  agentCapabilitiesUid: "",
+  agentCapabilitiesUid: "", agentCapabilitiesRequestId: 0, agentCapabilitiesController: null,
   assistantBusyLabel: "MynAssistant yanıt hazırlıyor…",
   assistantProgressImage: false,
   assistantProgressPercent: 0,
@@ -971,6 +971,9 @@ function renderDesktopPairingCard() {
 async function loadAgentCapabilities() {
   const requestUid = state.user?.uid || "";
   if (!requestUid) {
+    state.agentCapabilitiesController?.abort();
+    state.agentCapabilitiesController = null;
+    state.agentCapabilitiesRequestId += 1;
     state.agentCapabilities = null;
     state.agentCapabilitiesUid = "";
     state.agentCapabilitiesError = "Ajan bağlantı durumlarını görmek için önce MynAssistant hesabında oturum aç.";
@@ -980,11 +983,13 @@ async function loadAgentCapabilities() {
   }
   if (state.agentCapabilitiesBusy) return;
 
+  const requestId = ++state.agentCapabilitiesRequestId;
+  const controller = new AbortController();
+  state.agentCapabilitiesController = controller;
   state.agentCapabilitiesBusy = true;
   state.agentCapabilitiesError = "";
   render();
 
-  const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12_000);
   try {
     const token = await state.user.getIdToken(false);
@@ -1017,8 +1022,11 @@ async function loadAgentCapabilities() {
     }
   } finally {
     clearTimeout(timeout);
-    if (state.user?.uid === requestUid) state.agentCapabilitiesBusy = false;
-    if (state.settingsTab === "Ajanlar") render();
+    if (state.agentCapabilitiesRequestId === requestId) {
+      state.agentCapabilitiesBusy = false;
+      state.agentCapabilitiesController = null;
+      if (state.settingsTab === "Ajanlar") render();
+    }
   }
 }
 
@@ -2167,6 +2175,13 @@ function applyAuthenticatedUser(user, source = "observer") {
 
   if (changed) {
     state.assistantBusy = false;
+    state.agentCapabilitiesController?.abort();
+    state.agentCapabilitiesController = null;
+    state.agentCapabilitiesRequestId += 1;
+    state.agentCapabilities = null;
+    state.agentCapabilitiesUid = "";
+    state.agentCapabilitiesError = "";
+    state.agentCapabilitiesBusy = false;
     if (user) restoreAssistantSessions(user);
     else {
       state.assistantMessages = [];
