@@ -1,0 +1,41 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  isExplicitImageRequest,
+  shouldShowImageGenerationWait,
+  isSafeGeneratedImageUrl
+} from "../assistant-image.mjs";
+
+test("detects direct Turkish and English image creation requests", () => {
+  assert.equal(isExplicitImageRequest("Bana bir anime görseli oluştur."), true);
+  assert.equal(isExplicitImageRequest("High School DxD için bir illustration generate"), true);
+  assert.equal(isExplicitImageRequest("Draw a blue robotic phoenix."), false);
+  assert.equal(isExplicitImageRequest("Hava durumu nasıl?"), false);
+});
+
+test("shows an image-specific wait message for a short follow-up to a pending image action", () => {
+  const history = [
+    { role: "user", content: "High School DxD tarzında anime görseli hazırla." },
+    { role: "assistant", content: '{"action":"dalle.text2im","action_input":"..."}' }
+  ];
+  assert.equal(shouldShowImageGenerationWait("hazırla", history), true);
+});
+
+test("does not show image wait for ordinary short follow-ups", () => {
+  const history = [
+    { role: "user", content: "Bana bir anime görseli oluştur." },
+    { role: "assistant", content: "Hangi karakteri istediğini söyle." }
+  ];
+  assert.equal(shouldShowImageGenerationWait("Rias", history), false);
+  assert.equal(shouldShowImageGenerationWait("teşekkürler", history), false);
+});
+
+test("accepts HTTPS Cloudinary image URLs only", () => {
+  assert.equal(
+    isSafeGeneratedImageUrl("https://res.cloudinary.com/myncloud/image/upload/v1/example.jpg"),
+    true
+  );
+  assert.equal(isSafeGeneratedImageUrl("http://res.cloudinary.com/myncloud/image/upload/a.jpg"), false);
+  assert.equal(isSafeGeneratedImageUrl("https://example.com/image/upload/a.jpg"), false);
+  assert.equal(isSafeGeneratedImageUrl("javascript:alert(1)"), false);
+});
