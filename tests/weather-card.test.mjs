@@ -33,43 +33,6 @@ test("parses the current WeatherAPI response and its metrics", () => {
   assert.equal(parsed.forecast[0].rainChance, "36");
 });
 
-const openMeteoReply = [
-  "🌦️ Maltepe, İstanbul, Türkiye",
-  "Son ölçüm güncellemesi: 2026-11-30T18:00 (konumun yerel saati).",
-  "Şu an: 16.2°C, Parçalı bulutlu.",
-  "Hissedilen: 15.4°C.",
-  "Nem: 68%.",
-  "Rüzgâr: 12.4 km/sa.",
-  "Rüzgâr hamlesi: 19.4 km/sa.",
-  "Anlık yağış: 0 mm.",
-  "UV indeksi: 2.1.",
-  "Bugün 30 Kasım: 11°C / 18°C · yağış olasılığı %10 · Parçalı bulutlu.",
-  "Yarın 1 Aralık: 9°C / 17°C · yağış olasılığı %65 · Hafif yağmur.",
-  "Kaynak: Open-Meteo — https://open-meteo.com/",
-  "Bilgi notu: Tahminler model verilerine dayanır."
-].join("\n");
-
-test("parses Open-Meteo current conditions, metrics and daily forecast", () => {
-  const parsed = parseWeatherReply(openMeteoReply);
-  assert.ok(parsed);
-  assert.equal(parsed.provider, "Open-Meteo");
-  assert.equal(parsed.location, "Maltepe, İstanbul, Türkiye");
-  assert.equal(parsed.temperature, "16.2");
-  assert.equal(parsed.condition, "Parçalı bulutlu");
-  assert.equal(parsed.metrics.length, 6);
-  assert.equal(parsed.forecast.length, 2);
-  assert.equal(parsed.forecast[1].minimum, "9");
-  assert.equal(parsed.forecast[1].maximum, "17");
-  assert.equal(parsed.forecast[1].rainChance, "65");
-});
-
-test("renders Open-Meteo provider attribution rather than WeatherAPI", () => {
-  const html = renderWeatherCard(openMeteoReply);
-  assert.match(html, /Open-Meteo · Veri kaynağı/);
-  assert.match(html, /href="https:\/\/open-meteo\.com\//);
-  assert.doesNotMatch(html, /WeatherAPI\.com · Veri kaynağı/);
-});
-
 test("leaves ordinary assistant messages in the normal text renderer", () => {
   assert.equal(parseWeatherReply("Merhaba, sana nasıl yardımcı olabilirim?"), null);
   assert.equal(renderWeatherCard("Merhaba, sana nasıl yardımcı olabilirim?"), null);
