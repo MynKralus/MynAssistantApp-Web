@@ -59,7 +59,7 @@ function parseWeatherForecast(line) {
 
 export function parseWeatherReply(content) {
   if (typeof content !== "string" ||
-      !/(?:WeatherAPI\\.com|Open-Meteo)/.test(content) ||
+      !/(?:WeatherAPI\.com|Open-Meteo)/.test(content) ||
       !content.includes("Son ölçüm güncellemesi:")) {
     return null;
   }
