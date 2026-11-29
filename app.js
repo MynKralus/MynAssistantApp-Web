@@ -1109,7 +1109,7 @@ function renderSettings() {
     const statusLabel = status => ({
       "ready": "Sağlayıcı doğrulandı",
       "credential-present": "Anahtar tanımlı",
-      "existing-protocol": "Mevcut bağlantı",
+      "existing-protocol": "Protokol mevcut · canlı durum ayrı",
       "migration-pending": "Sağlayıcı geçişi bekliyor",
       "oauth-required": "Google OAuth gerekli",
       "credential-required": "Render anahtarı gerekli",
@@ -1117,7 +1117,8 @@ function renderSettings() {
       "integration-pending": "Entegrasyon bekliyor",
       "planned": "Planlanacak"
     })[status] || "Durum doğrulanmadı";
-    const statusClass = status => ["ready", "existing-protocol"].includes(status) ? "success" : "warning";
+    // A configured credential or an implemented device protocol is not a live health check.
+    const statusClass = status => status === "ready" ? "success" : "warning";
     body = `
       <section class="settings-card">
         <div class="settings-card-heading">
