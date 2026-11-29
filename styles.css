@@ -2276,38 +2276,46 @@ body.light-theme .weather-location-choice:hover:not(:disabled) {
 }
 
 
-/* Full-screen, same-page preview. Controls sit on the image's own corners. */
+/* Compact same-page image preview. The dialog hugs the image instead of
+   stretching across the viewport, leaving no oversized empty side panels. */
 body.has-generated-image-lightbox { overflow: hidden; }
 .generated-image-lightbox {
-  width: min(96vw, 1280px);
-  max-width: min(96vw, 1280px);
-  max-height: min(94dvh, 1100px);
+  display: block;
+  width: fit-content;
+  height: fit-content;
+  max-width: min(84vw, 900px);
+  max-height: 84dvh;
   margin: auto;
   padding: 0;
   overflow: hidden;
-  border: 1px solid rgba(210,220,255,.18);
-  border-radius: 18px;
+  border: 1px solid rgba(210,220,255,.20);
+  border-radius: 16px;
   color: var(--text);
   background: #080a10;
   box-shadow: 0 28px 90px rgba(0,0,0,.55);
 }
 .generated-image-lightbox::backdrop {
-  background: rgba(4,6,12,.88);
-  backdrop-filter: blur(7px);
+  background: rgba(4,6,12,.58);
+  -webkit-backdrop-filter: blur(14px) saturate(.72);
+  backdrop-filter: blur(14px) saturate(.72);
 }
 .generated-image-lightbox__frame {
-  width: min(96vw, 1280px);
-  height: min(94dvh, 1100px);
   display: block;
+  width: fit-content;
+  height: fit-content;
+  max-width: 84vw;
+  max-height: 84dvh;
 }
 .generated-image-lightbox__stage {
-  width: 100%;
-  height: 100%;
-  min-width: 0;
-  min-height: 0;
   display: grid;
   place-items: center;
-  padding: 14px;
+  width: fit-content;
+  height: fit-content;
+  max-width: 84vw;
+  max-height: 84dvh;
+  min-width: 0;
+  min-height: 0;
+  padding: 10px;
   overflow: hidden;
   background:
     radial-gradient(ellipse at center, rgba(130,145,190,.10), transparent 70%),
@@ -2316,6 +2324,8 @@ body.has-generated-image-lightbox { overflow: hidden; }
 .generated-image-lightbox__canvas {
   position: relative;
   display: inline-block;
+  width: fit-content;
+  height: fit-content;
   max-width: 100%;
   max-height: 100%;
   line-height: 0;
@@ -2325,8 +2335,8 @@ body.has-generated-image-lightbox { overflow: hidden; }
   display: block;
   width: auto;
   height: auto;
-  max-width: 100%;
-  max-height: calc(94dvh - 30px);
+  max-width: min(74vw, 560px);
+  max-height: 78dvh;
   object-fit: contain;
   border-radius: 6px;
   user-select: none;
@@ -2392,29 +2402,25 @@ body.has-generated-image-lightbox { overflow: hidden; }
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.generated-image-lightbox__close {
-  top: 12px;
-  right: 12px;
-}
-.generated-image-lightbox__download {
-  right: 12px;
-  bottom: 12px;
-}
+.generated-image-lightbox__close { top: 12px; right: 12px; }
+.generated-image-lightbox__download { right: 12px; bottom: 12px; }
 .generated-image-lightbox__download[hidden] { display: none; }
+
 @media (max-width: 600px) {
   .generated-image-lightbox {
-    width: calc(100vw - 12px);
-    max-width: calc(100vw - 12px);
-    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 12px);
-    border-radius: 14px;
+    max-width: calc(100vw - 20px);
+    max-height: calc(86dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    border-radius: 13px;
   }
-  .generated-image-lightbox__frame {
-    width: calc(100vw - 12px);
-    height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 12px);
+  .generated-image-lightbox__frame,
+  .generated-image-lightbox__stage {
+    max-width: calc(100vw - 20px);
+    max-height: calc(86dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   }
   .generated-image-lightbox__stage { padding: 8px; }
   .generated-image-lightbox__image {
-    max-height: calc(100dvh - 28px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    max-width: calc(100vw - 40px);
+    max-height: calc(78dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   }
   .generated-image-lightbox__title {
     top: 9px;
@@ -2422,14 +2428,8 @@ body.has-generated-image-lightbox { overflow: hidden; }
     padding: 8px 10px;
     font-size: 11px;
   }
-  .generated-image-lightbox__close {
-    top: 9px;
-    right: 9px;
-  }
-  .generated-image-lightbox__download {
-    right: 9px;
-    bottom: 9px;
-  }
+  .generated-image-lightbox__close { top: 9px; right: 9px; }
+  .generated-image-lightbox__download { right: 9px; bottom: 9px; }
   .generated-image-lightbox__button { width: 40px; height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
