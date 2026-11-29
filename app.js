@@ -10,6 +10,7 @@ import {
   addDoc, serverTimestamp, Timestamp, setDoc
 } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
+import { MAIN_BRAIN, AGENT_DIRECTORY } from "./agent-registry.mjs";
 import { renderWeatherCard } from "./weather-card.mjs";
 import {
   REGION_PREFERENCES,
@@ -28,13 +29,13 @@ import {
 // Lets the HTML shell detect a failed module import instead of remaining on the splash screen.
 window.__MYN_APP_MODULE_LOADED__ = true;
 
-const APP_VERSION = "0.3.1-web";
+const APP_VERSION = "0.3.2-web";
 const MAX_TRANSFER_BYTES = 500_000;
 const COMMAND_TIMEOUT_MS = 90_000;
 const ONLINE_WINDOW_MS = 180_000;
 const MAX_ASSISTANT_SESSIONS = 8;
 const MAX_ASSISTANT_MESSAGES = 40;
-const SETTINGS_TABS = ["Genel", "Agent", "Hesap", "İzinler", "Eklentiler", "Başlangıç", "Hata günlükleri"];
+const SETTINGS_TABS = ["Genel", "Agent", "Ajanlar", "Hesap", "İzinler", "Eklentiler", "Başlangıç", "Hata günlükleri"];
 const NAV = [
   ["home", "Ana sayfa", "home"],
   ["account", "Hesabım", "user"],
@@ -970,6 +971,7 @@ function renderSettings() {
   const tabDescriptions = {
     "Genel": "Görünüm ve uygulama tercihleri",
     "Agent": "Windows bağlantı durumu",
+    "Ajanlar": "Claude ana beyin ve uzman ajanların envanteri",
     "Hesap": "Hesap ve cihaz eşleştirme",
     "İzinler": "Tarayıcı izinleri ve destek",
     "Eklentiler": "Web özellikleri ve entegrasyonlar",
@@ -1039,6 +1041,59 @@ function renderSettings() {
       <section class="settings-card">
         <h3>Bağlantı yöntemi</h3>
         <p>Web istemcisi cihaz durumunu ve komut kuyruğunu mevcut Firebase/Firestore protokolü üzerinden kullanır. Yönetici API'si bu bağlantının yerine geçmez.</p>
+      </section>`;
+  } else if (tab === "Ajanlar") {
+    const counts = AGENT_DIRECTORY.reduce((result, agent) => {
+      result[agent.status] = (result[agent.status] || 0) + 1;
+      return result;
+    }, {});
+    body = `
+      <section class="settings-card">
+        <div class="settings-card-heading">
+          <div>
+            <h3>${esc(MAIN_BRAIN.name)} · Ana beyin</h3>
+            <p>${esc(MAIN_BRAIN.description)}</p>
+          </div>
+          <span class="pill warning">Backend bağlantısı gerekli</span>
+        </div>
+        <div class="settings-status-panel">
+          <strong>${esc(MAIN_BRAIN.vendor)} API</strong>
+          <span>Claude ana beyin olarak tanımlandı. Gerçek yönlendirme, API anahtarı ve model seçimi yalnızca Render backend üzerinde yapılandırılacak. Bu adım tamamlanana kadar mevcut sohbet endpoint'i aynen çalışır.</span>
+        </div>
+        <div class="settings-chip-list">
+          ${MAIN_BRAIN.requiredServerEnvironment.map(name => '<span class="settings-chip">' + esc(name) + '</span>').join("")}
+        </div>
+        <p class="settings-note">Bu alanlar değişken adlarıdır; gizli anahtar değerleri burada istenmez, gösterilmez veya tarayıcıya gönderilmez.</p>
+      </section>
+      <section class="settings-card">
+        <div class="settings-card-heading">
+          <div>
+            <h3>Uzman ajanlar</h3>
+            <p>Mevcut web ve cihaz entegrasyonları korunarak tek tek merkezi yönlendiriciye bağlanacak.</p>
+          </div>
+          <span class="pill">${AGENT_DIRECTORY.length} ajan</span>
+        </div>
+        <div class="agent-directory-summary">
+          <span><strong>${counts["existing-feature"] || 0}</strong> mevcut özellik</span>
+          <span><strong>${counts["existing-protocol"] || 0}</strong> mevcut cihaz protokolü</span>
+          <span><strong>${counts["backend-required"] || 0}</strong> backend entegrasyonu</span>
+        </div>
+        <div class="agent-directory-grid">
+          ${AGENT_DIRECTORY.map(agent => {
+            const established = agent.status !== "backend-required";
+            const statusClass = agent.status === "backend-required" ? "warning" : "success";
+            return '<article class="agent-directory-card">' +
+              '<div class="agent-directory-card-top"><div><span class="agent-directory-category">' + esc(agent.category) + '</span><h4>' + esc(agent.name) + '</h4></div>' +
+              '<span class="pill ' + statusClass + '">' + esc(agent.statusLabel) + '</span></div>' +
+              '<p>' + esc(agent.description) + '</p>' +
+              '<span class="agent-directory-surface">' + esc(agent.surface) + '</span>' +
+            '</article>';
+          }).join("")}
+        </div>
+      </section>
+      <section class="settings-card">
+        <h3>API anahtarı güvenliği</h3>
+        <p>Anthropic ve diğer sağlayıcıların API anahtarları sadece Render Environment üzerinde saklanır. Web reposuna, Firebase istemci yapılandırmasına veya localStorage alanına gizli anahtar yazılmaz. Her uzman ajanın sağlayıcısı ve gerekli anahtar adı backend kaynağı incelendikten sonra belirlenecek.</p>
       </section>`;
   } else if (tab === "Hesap") {
     body = `
