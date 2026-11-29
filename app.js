@@ -24,6 +24,9 @@ import {
   shouldShowImageGenerationWait
 } from "./assistant-image.mjs";
 
+// Lets the HTML shell detect a failed module import instead of remaining on the splash screen.
+window.__MYN_APP_MODULE_LOADED__ = true;
+
 const APP_VERSION = "0.3.1-web";
 const MAX_TRANSFER_BYTES = 500_000;
 const COMMAND_TIMEOUT_MS = 90_000;
@@ -282,6 +285,9 @@ const state = {
   assistantMessages: [], assistantSessions: [], assistantSessionId: "",
   assistantBusy: false, assistantError: "",
   assistantBusyLabel: "MynAssistant yanıt hazırlıyor…",
+  assistantProgressImage: false,
+  assistantProgressPercent: 0,
+  assistantProgressTimer: null,
   assistantImageRecoverySessionId: "",
   weatherLocation: null, weatherLocationBusy: false,
   feedback: "", logs: loadLogs(),
@@ -559,7 +565,7 @@ function renderAssistantConversation() {
   return '<section class="assistant-chat-panel" aria-label="MynAssistant sohbeti">' +
     '<div class="assistant-chat-messages" id="assistant-chat-messages" aria-live="polite" aria-relevant="additions text">' +
       emptyState + messages +
-      (state.assistantBusy ? '<div class="assistant-chat-typing assistant-chat-typing--image" role="status" aria-live="polite"><span></span><span></span><span></span><small>' + esc(state.assistantBusyLabel || "MynAssistant yanıt hazırlıyor…") + '</small></div>' : '') +
+      (state.assistantBusy ? '<div class="assistant-progress-card" id="assistant-chat-progress" role="status" aria-live="polite"><div class="assistant-progress-status"><span class="assistant-loading-spinner" aria-hidden="true"></span><div class="assistant-progress-copy"><strong id="assistant-progress-label">' + esc(state.assistantBusyLabel || "MynAssistant düşünüyor…") + '</strong><small>' + (state.assistantProgressImage ? 'Görsel oluşturuluyor' : 'Yanıt hazırlanıyor') + '</small></div>' + (state.assistantProgressImage ? '<span class="assistant-progress-percent" id="assistant-progress-percent">' + state.assistantProgressPercent + '%</span>' : '') + '</div>' + (state.assistantProgressImage ? '<div class="assistant-progress-track" role="progressbar" aria-label="Görsel oluşturma ilerlemesi" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + state.assistantProgressPercent + '"><span id="assistant-progress-fill" style="width:' + state.assistantProgressPercent + '%"></span></div>' : '') + '</div>' : '') +
     '</div>' +
     (state.assistantError ? '<p class="assistant-chat-error" role="alert">' + esc(state.assistantError) + '</p>' : '') +
     loginNotice +
@@ -1616,6 +1622,37 @@ function resumePendingImageGeneration() {
   }, 0);
 }
 
+function setAssistantProgress(percent, label) {
+  const next = Math.max(0, Math.min(100, Math.round(percent)));
+  state.assistantProgressPercent = next;
+  if (label) state.assistantBusyLabel = label;
+  const labelNode = document.getElementById("assistant-progress-label");
+  if (labelNode && label) labelNode.textContent = label;
+  const percentNode = document.getElementById("assistant-progress-percent");
+  if (percentNode) percentNode.textContent = next + "%";
+  const fillNode = document.getElementById("assistant-progress-fill");
+  if (fillNode) fillNode.style.width = next + "%";
+  const trackNode = document.querySelector(".assistant-progress-track");
+  if (trackNode) trackNode.setAttribute("aria-valuenow", String(next));
+}
+
+function startAssistantProgress(isImageRequest) {
+  clearInterval(state.assistantProgressTimer);
+  state.assistantProgressImage = Boolean(isImageRequest);
+  state.assistantProgressPercent = isImageRequest ? 20 : 0;
+  state.assistantBusyLabel = isImageRequest
+    ? "Görsel isteği hazırlanıyor…"
+    : "MynAssistant düşünüyor…";
+  if (isImageRequest) {
+    state.assistantProgressTimer = setInterval(() => {
+      if (!state.assistantBusy || state.assistantProgressPercent >= 90) return;
+      const next = Math.min(90, state.assistantProgressPercent + 5);
+      setAssistantProgress(next, next < 50 ? "İstek sunucuya iletiliyor…" :
+        next < 80 ? "Görsel hazırlanıyor…" : "Görsel işleniyor…");
+    }, 1800);
+  }
+}
+
 async function sendAssistantMessage(raw) {
   const content = String(raw || "").trim();
   if (!content) { showToast("Önce bir soru yaz."); return; }
@@ -1636,9 +1673,7 @@ async function sendAssistantMessage(raw) {
   state.commandText = "";
   state.assistantError = "";
   state.assistantBusy = true;
-  state.assistantBusyLabel = imageGenerationExpected
-    ? "MynAssistant görselini oluşturuyor…"
-    : "MynAssistant düşünüyor…";
+  startAssistantProgress(imageGenerationExpected);
   render();
 
   const controller = new AbortController();
@@ -1656,7 +1691,7 @@ async function sendAssistantMessage(raw) {
         ? {useIpLocation:true}
         : {latitude:state.weatherLocation.latitude,longitude:state.weatherLocation.longitude}
       : {};
-    const response = await fetch("https://mynassistant-server.onrender.com/api/v1/assistant/chat", {
+    const responsePromise = fetch("https://mynassistant-server.onrender.com/api/v1/assistant/chat", {
       method:"POST",
       signal:controller.signal,
       headers:{Accept:"application/json","Content-Type":"application/json",Authorization:"Bearer "+token},
@@ -1666,6 +1701,8 @@ async function sendAssistantMessage(raw) {
         ...locationForWeather
       })
     });
+    if (imageGenerationExpected) setAssistantProgress(50, "Görsel sunucuda oluşturuluyor…");
+    const response = await responsePromise;
     if (state.user?.uid !== requestUid) return;
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -1684,6 +1721,10 @@ async function sendAssistantMessage(raw) {
     if (!reply && !imageUrl) throw new Error("Sunucudan boş yanıt geldi. Tekrar deneyebilirsin.");
     if (imageUrl && !isSafeGeneratedImageUrl(imageUrl)) {
       throw new Error("Sunucudan güvenli olmayan bir görsel bağlantısı geldi. Görsel görüntülenmedi.");
+    }
+    if (imageUrl && imageGenerationExpected) {
+      setAssistantProgress(100, "Görsel hazır!");
+      await new Promise(resolve => setTimeout(resolve, 500));
     }
     const assistantMessage = {role:"assistant",content:reply};
     if (imageUrl) {
@@ -1705,9 +1746,13 @@ async function sendAssistantMessage(raw) {
     }
   } finally {
     clearTimeout(timeout);
+    clearInterval(state.assistantProgressTimer);
+    state.assistantProgressTimer = null;
     if (state.user?.uid === requestUid) {
       state.assistantBusy = false;
       state.assistantBusyLabel = "MynAssistant yanıt hazırlıyor…";
+      state.assistantProgressImage = false;
+      state.assistantProgressPercent = 0;
     }
     render();
   }
