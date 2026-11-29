@@ -41,6 +41,7 @@ Ayarlar masaüstünde dikey kategori menüsü, küçük ekranlarda yatay kaydır
 
 - Web'deki `agent-registry.mjs` dosyası Claude ana beyin ve kullanıcının seçtiği 11 uzman ajanı tanımlar.
 - **Ayarlar → Ajanlar**, Firebase ID token ile `GET /api/v1/agents/capabilities` çağırarak Render sunucusundan bağlantı durumlarını alır.
+- Weather Agent, Open-Meteo geocoding ve forecast servislerini kullanır; mevcut hava kartının metin sözleşmesi ve aynı isimli yerler için seçim davranışı korunur.
 - Claude için `ANTHROPIC_API_KEY` ve `ANTHROPIC_MODEL` yalnızca Render Environment'da saklanır. Claude anahtarının olmadığı kurulumlarda mevcut Cloudflare chat sağlayıcısı geriye dönük yedek olarak kalır.
 - Gmail, Calendar ve Drive işlemleri kullanıcı başına Google OAuth izni gerektirir; genel sunucu anahtarı kullanıcı posta kutusu veya Drive erişiminin yerine geçmez.
 - Sağlayıcı anahtarları frontend'e, Firebase istemci config dosyasına veya localStorage'a eklenmez.
