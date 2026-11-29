@@ -17,6 +17,10 @@ import {
   normalizeRegionPreference,
   parseWeatherLocationChoices
 } from "./location-preferences.mjs";
+import {
+  isSafeGeneratedImageUrl,
+  shouldShowImageGenerationWait
+} from "./assistant-image.mjs";
 
 const APP_VERSION = "0.3.0-web";
 const MAX_TRANSFER_BYTES = 500_000;
@@ -101,7 +105,19 @@ function persistAssistantSessions(updateActivity = true) {
   current.messages = state.assistantMessages
     .slice(-MAX_ASSISTANT_MESSAGES)
     .filter(message => message && (message.role === "user" || message.role === "assistant") && typeof message.content === "string")
-    .map(message => ({role:message.role,content:message.content.slice(0,8000)}));
+    .map(message => {
+      const saved = {
+        role: message.role,
+        content: message.content.slice(0,8000)
+      };
+      if (isSafeGeneratedImageUrl(message.imageUrl)) {
+        saved.imageUrl = message.imageUrl;
+        saved.imageAlt = typeof message.imageAlt === "string"
+          ? message.imageAlt.slice(0,500)
+          : "MynAssistant tarafından oluşturulan görsel";
+      }
+      return saved;
+    });
 
   const firstQuestion = current.messages.find(message => message.role === "user")?.content?.trim();
   if (firstQuestion) current.title = firstQuestion.slice(0, 56) + (firstQuestion.length > 56 ? "…" : "");
@@ -151,7 +167,16 @@ function restoreAssistantSessions(user) {
             .filter(message => message && (message.role === "user" || message.role === "assistant") &&
               typeof message.content === "string" && message.content.length <= 8000)
             .slice(-MAX_ASSISTANT_MESSAGES)
-            .map(message => ({role:message.role,content:message.content}))
+            .map(message => {
+              const restored = {role:message.role,content:message.content};
+              if (isSafeGeneratedImageUrl(message.imageUrl)) {
+                restored.imageUrl = message.imageUrl;
+                restored.imageAlt = typeof message.imageAlt === "string"
+                  ? message.imageAlt.slice(0,500)
+                  : "MynAssistant tarafından oluşturulan görsel";
+              }
+              return restored;
+            })
         : []
     }))
     .sort((a,b) => Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0))
@@ -254,6 +279,7 @@ const state = {
   composerMode: storageGet("myn-composer-mode", "chat") === "command" ? "command" : "chat",
   assistantMessages: [], assistantSessions: [], assistantSessionId: "",
   assistantBusy: false, assistantError: "",
+  assistantBusyLabel: "MynAssistant yanıt hazırlıyor…",
   weatherLocation: null, weatherLocationBusy: false,
   feedback: "", logs: loadLogs(),
   fileListing: null, filesDeviceId: "", filesLoading: false,
@@ -474,7 +500,22 @@ function renderAssistantConversation() {
     const locationChoices = role === "assistant"
       ? parseWeatherLocationChoices(message.content)
       : null;
-    let messageBody = weatherCard || '<p>' + esc(message.content) + '</p>';
+    const imageUrl = role === "assistant" && isSafeGeneratedImageUrl(message.imageUrl)
+      ? message.imageUrl
+      : "";
+    const imageAlt = typeof message.imageAlt === "string" && message.imageAlt.trim()
+      ? message.imageAlt.slice(0,500)
+      : "MynAssistant tarafından oluşturulan görsel";
+    const imageMarkup = imageUrl
+      ? '<figure class="assistant-generated-image">' +
+          '<a href="' + esc(imageUrl) + '" target="_blank" rel="noopener noreferrer" aria-label="Görseli tam boyutlu aç">' +
+            '<img src="' + esc(imageUrl) + '" alt="' + esc(imageAlt) + '" loading="lazy" decoding="async">' +
+          '</a>' +
+          '<figcaption><span>Oluşturulan görsel</span><a href="' + esc(imageUrl) + '" target="_blank" rel="noopener noreferrer">Tam boyutlu aç ↗</a></figcaption>' +
+        '</figure>'
+      : "";
+    const textMarkup = message.content ? '<p>' + esc(message.content) + '</p>' : "";
+    let messageBody = weatherCard || textMarkup + imageMarkup;
 
     if (!weatherCard && locationChoices) {
       const alreadyAnswered = state.assistantMessages
@@ -498,7 +539,7 @@ function renderAssistantConversation() {
         (locationChoices.outro ? '<p class="weather-location-choice-outro">' + esc(locationChoices.outro) + '</p>' : '');
     }
 
-    return '<article class="assistant-message assistant-message--' + role + '"><span class="assistant-message-label">' + label + '</span>' + messageBody + '</article>';
+    return '<article class="assistant-message assistant-message--' + role + (imageUrl ? ' assistant-message--with-image' : '') + '"><span class="assistant-message-label">' + label + '</span>' + messageBody + '</article>';
   }).join("");
   const emptyState = state.assistantMessages.length
     ? ""
@@ -509,7 +550,7 @@ function renderAssistantConversation() {
   return '<section class="assistant-chat-panel" aria-label="MynAssistant sohbeti">' +
     '<div class="assistant-chat-messages" id="assistant-chat-messages" aria-live="polite" aria-relevant="additions text">' +
       emptyState + messages +
-      (state.assistantBusy ? '<div class="assistant-chat-typing" role="status"><span></span><span></span><span></span><small>MynAssistant yanıt hazırlıyor…</small></div>' : '') +
+      (state.assistantBusy ? '<div class="assistant-chat-typing assistant-chat-typing--image" role="status" aria-live="polite"><span></span><span></span><span></span><small>' + esc(state.assistantBusyLabel || "MynAssistant yanıt hazırlıyor…") + '</small></div>' : '') +
     '</div>' +
     (state.assistantError ? '<p class="assistant-chat-error" role="alert">' + esc(state.assistantError) + '</p>' : '') +
     loginNotice +
@@ -1207,7 +1248,7 @@ function render() {
   const chatMessages = document.getElementById("assistant-chat-messages");
   const tailMessage = state.assistantMessages[state.assistantMessages.length - 1];
   const tailKey = state.page === "home" && state.composerMode === "chat" && tailMessage
-    ? [state.assistantSessionId, tailMessage.role, tailMessage.content].join("|")
+    ? [state.assistantSessionId, tailMessage.role, tailMessage.content, tailMessage.imageUrl || ""].join("|")
     : "";
   const chatTailChanged = tailKey !== lastRenderedAssistantTailKey;
   lastRenderedAssistantTailKey = tailKey;
@@ -1560,16 +1601,20 @@ async function sendAssistantMessage(raw) {
   if (!state.assistantSessionId) restoreAssistantSessions(state.user);
 
   const requestUid = state.user.uid;
+  const imageGenerationExpected = shouldShowImageGenerationWait(content, state.assistantMessages);
   state.assistantMessages.push({role:"user",content});
   state.assistantMessages = state.assistantMessages.slice(-MAX_ASSISTANT_MESSAGES);
   persistAssistantSessions();
   state.commandText = "";
   state.assistantError = "";
   state.assistantBusy = true;
+  state.assistantBusyLabel = imageGenerationExpected
+    ? "MynAssistant görselini oluşturuyor…"
+    : "MynAssistant düşünüyor…";
   render();
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 72_000);
+  const timeout = setTimeout(() => controller.abort(), 240_000);
   try {
     const token = await state.user.getIdToken(false);
     if (state.user?.uid !== requestUid) return;
@@ -1602,8 +1647,21 @@ async function sendAssistantMessage(raw) {
       throw new Error(body.detail || body.title || "MynAssistant yanıt veremedi (HTTP " + response.status + ").");
     }
     const reply = typeof body.reply === "string" ? body.reply.trim() : "";
-    if (!reply) throw new Error("Sunucudan boş yanıt geldi. Tekrar deneyebilirsin.");
-    state.assistantMessages.push({role:"assistant",content:reply});
+    const imageUrl = typeof body.imageUrl === "string" && body.imageUrl
+      ? body.imageUrl
+      : "";
+    if (!reply && !imageUrl) throw new Error("Sunucudan boş yanıt geldi. Tekrar deneyebilirsin.");
+    if (imageUrl && !isSafeGeneratedImageUrl(imageUrl)) {
+      throw new Error("Sunucudan güvenli olmayan bir görsel bağlantısı geldi. Görsel görüntülenmedi.");
+    }
+    const assistantMessage = {role:"assistant",content:reply};
+    if (imageUrl) {
+      assistantMessage.imageUrl = imageUrl;
+      assistantMessage.imageAlt = typeof body.imageAlt === "string"
+        ? body.imageAlt.slice(0,500)
+        : reply.slice(0,500);
+    }
+    state.assistantMessages.push(assistantMessage);
     state.assistantMessages = state.assistantMessages.slice(-MAX_ASSISTANT_MESSAGES);
     persistAssistantSessions();
   } catch(error) {
@@ -1616,7 +1674,10 @@ async function sendAssistantMessage(raw) {
     }
   } finally {
     clearTimeout(timeout);
-    if (state.user?.uid === requestUid) state.assistantBusy = false;
+    if (state.user?.uid === requestUid) {
+      state.assistantBusy = false;
+      state.assistantBusyLabel = "MynAssistant yanıt hazırlıyor…";
+    }
     render();
   }
 }
