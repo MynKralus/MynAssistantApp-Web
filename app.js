@@ -1107,6 +1107,7 @@ function renderSettings() {
         .map(agent => [agent.id, agent])
     );
     const statusLabel = status => ({
+      "ready": "Hazır",
       "existing-protocol": "Mevcut bağlantı",
       "migration-pending": "Sağlayıcı geçişi bekliyor",
       "oauth-required": "Google OAuth gerekli",
@@ -1114,7 +1115,7 @@ function renderSettings() {
       "credential-present-integration-pending": "Anahtar var · entegrasyon bekliyor",
       "integration-pending": "Entegrasyon bekliyor"
     })[status] || "Durum doğrulanmadı";
-    const statusClass = status => status === "existing-protocol" ? "success" : "warning";
+    const statusClass = status => ["ready", "existing-protocol"].includes(status) ? "success" : "warning";
     body = `
       <section class="settings-card">
         <div class="settings-card-heading">
