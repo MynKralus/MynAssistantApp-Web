@@ -29,11 +29,11 @@ jobs:
           node --input-type=module --check < app.js
           node --check service-worker.js
 
+      - name: Run web unit tests
+        run: node --test tests/*.test.mjs
+
       - name: Validate PWA manifest
         run: python -m json.tool manifest.webmanifest > /dev/null
-      
-      - name: Test WeatherAPI response card rendering
-        run: node --test tests/weather-card.test.mjs
 
   deploy:
     if: github.event_name != 'pull_request'
@@ -92,6 +92,7 @@ jobs:
           test -s app.js
           test -s weather-card.mjs
           test -s location-preferences.mjs
+          test -s assistant-image.mjs
           test -s firebase-config.js
           test -s mynassistant-logo.webp
           test -s mynassistant-icon-192.png
