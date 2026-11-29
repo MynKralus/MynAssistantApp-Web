@@ -19,6 +19,7 @@ import {
 } from "./location-preferences.mjs";
 import {
   isSafeGeneratedImageUrl,
+  isImageActionMessage,
   shouldShowImageGenerationWait
 } from "./assistant-image.mjs";
 
@@ -500,6 +501,8 @@ function renderAssistantConversation() {
     const locationChoices = role === "assistant"
       ? parseWeatherLocationChoices(message.content)
       : null;
+    const pendingImageAction = role === "assistant" &&
+      isImageActionMessage(message.content);
     const imageUrl = role === "assistant" && isSafeGeneratedImageUrl(message.imageUrl)
       ? message.imageUrl
       : "";
@@ -516,6 +519,14 @@ function renderAssistantConversation() {
       : "";
     const textMarkup = message.content ? '<p>' + esc(message.content) + '</p>' : "";
     let messageBody = weatherCard || textMarkup + imageMarkup;
+    if (pendingImageAction && !imageUrl) {
+      messageBody =
+        '<div class="assistant-image-pending">' +
+          '<p>Bu sohbette tamamlanmamış bir görsel üretim isteği var.</p>' +
+          '<button type="button" class="button secondary small-button" data-action="run-pending-image" ' +
+            (state.assistantBusy ? 'disabled' : '') + '>Görseli oluştur</button>' +
+        '</div>';
+    }
 
     if (!weatherCard && locationChoices) {
       const alreadyAnswered = state.assistantMessages
@@ -2100,6 +2111,7 @@ document.addEventListener("click", async event => {
       document.querySelector(".toolbar-history")?.focus({preventScroll:true});
     }
     else if (action === "switch-assistant-session") { switchAssistantSession(button.dataset.id); }
+    else if (action === "run-pending-image") { await sendAssistantMessage("hazırla"); }
     else if (action === "select-weather-location") {
       const option = String(button.dataset.option || "");
       if (/^[1-6]$/.test(option)) await sendAssistantMessage(option);
