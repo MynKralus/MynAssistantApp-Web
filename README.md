@@ -36,3 +36,11 @@ Ana sayfada giriş yaptıktan sonra **Soru sor** moduyla genel yapay zekâ sohbe
 ## Arayüz ve ayarlar
 
 Ayarlar masaüstünde dikey kategori menüsü, küçük ekranlarda yatay kaydırılabilir sekmeler kullanır. Standart buton ikonları sabit boyutlandırılır; sohbet ana sayfasında karşılama alanı mesajlaşma başlayınca kompakt başlığa dönüşür.
+
+## Ajan mimarisi hazırlığı
+
+- Web istemcisindeki `agent-registry.mjs` dosyası Claude ana beyinini ve uzman ajan envanterini tanımlar.
+- Bu katalog istemci tarafı metadata'dır; ajanların gerçek yürütülmesi backend sorumluluğundadır.
+- Claude için `ANTHROPIC_API_KEY` ve `ANTHROPIC_MODEL` yalnızca Render Environment'da tanımlanmalıdır.
+- Yeni ajan yönlendirmesi için backend arayüzü ve geriye uyumlu dağıtım sırası `docs/agent-orchestration-contract.md` içinde belgelenmiştir.
+- Mevcut `/api/v1/assistant/chat` endpoint'i ve cihazların Firebase komut protokolü bu aşamada değiştirilmemiştir.
