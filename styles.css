@@ -2158,27 +2158,12 @@ body.light-theme .weather-location-choice:hover:not(:disabled) {
 }
 
 
-.assistant-image-pending {
-  width: min(100%, 560px);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
+.assistant-image-recovery-note {
   margin: 10px 0 5px;
-  padding: 12px 13px;
-  border: 1px dashed color-mix(in srgb, var(--accent) 40%, var(--border));
-  border-radius: 13px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  border-radius: 12px;
   background: color-mix(in srgb, var(--panel) 92%, var(--accent) 8%);
-}
-.assistant-image-pending p {
-  margin: 0;
   color: var(--muted);
   font-size: 11px;
-  line-height: 1.45;
-}
-.assistant-image-pending .button { flex: 0 0 auto; }
-@media (max-width: 480px) {
-  .assistant-image-pending { align-items: stretch; flex-direction: column; }
-  .assistant-image-pending .button { width: 100%; }
 }
