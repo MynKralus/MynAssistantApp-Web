@@ -1,4 +1,4 @@
-const CACHE_NAME = "mynassistant-web-shell-v27";
+const CACHE_NAME = "mynassistant-web-shell-v28";
 const SHELL_FILES = [
   "./",
   "./index.html",
