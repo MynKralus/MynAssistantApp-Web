@@ -5,6 +5,7 @@ import {
   isExplicitImageRequest,
   shouldShowImageGenerationWait,
   isSafeGeneratedImageUrl,
+  getGeneratedImageDownloadUrl,
   getLegacyImageRecoveryPrompt
 } from "../assistant-image.mjs";
 
@@ -56,6 +57,15 @@ test("accepts HTTPS Cloudinary image URLs only", () => {
   assert.equal(isSafeGeneratedImageUrl("http://res.cloudinary.com/myncloud/image/upload/a.jpg"), false);
   assert.equal(isSafeGeneratedImageUrl("https://example.com/image/upload/a.jpg"), false);
   assert.equal(isSafeGeneratedImageUrl("javascript:alert(1)"), false);
+});
+
+test("builds a Cloudinary attachment URL for direct image downloads", () => {
+  assert.equal(
+    getGeneratedImageDownloadUrl("https://res.cloudinary.com/myncloud/image/upload/v1/mynassistant-images/user/image.jpg"),
+    "https://res.cloudinary.com/myncloud/image/upload/fl_attachment/v1/mynassistant-images/user/image.jpg"
+  );
+  assert.equal(getGeneratedImageDownloadUrl("https://example.com/image/upload/test.jpg"), "");
+  assert.equal(getGeneratedImageDownloadUrl("javascript:alert(1)"), "");
 });
 
 test("extracts the immediately preceding user prompt for automatic legacy image recovery", () => {
