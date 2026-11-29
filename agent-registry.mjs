@@ -1,16 +1,15 @@
 /**
- * MynAssistant agent directory.
+ * MynAssistant user-selected specialist agents.
  *
- * This is descriptive client metadata only. Provider credentials and agent
- * execution belong to the authenticated server, never to this static client.
+ * Public metadata only. Provider credentials, OAuth tokens and provider calls
+ * stay on the authenticated Render server.
  */
 export const MAIN_BRAIN = Object.freeze({
   id: "claude",
   name: "Claude",
   vendor: "Anthropic",
   role: "Ana beyin",
-  description: "Kullanıcı isteğini yorumlar, görevleri uygun uzman ajanlara yönlendirir ve sonuçları birleştirir.",
-  status: "backend-required",
+  description: "İsteği anlar, uzman ajanları yönlendirir ve sonuçları tek yanıtta birleştir.",
   requiredServerEnvironment: Object.freeze([
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_MODEL"
@@ -18,96 +17,19 @@ export const MAIN_BRAIN = Object.freeze({
 });
 
 export const AGENT_DIRECTORY = Object.freeze([
-  Object.freeze({
-    id: "web-research",
-    name: "Web Research Agent",
-    category: "Araştırma",
-    description: "Güncel web araştırması yapar, kaynakları karşılaştırır ve kanıta dayalı sonuç üretir.",
-    surface: "Backend entegrasyonu gerekli",
-    status: "backend-required",
-    statusLabel: "Backend bekleniyor"
-  }),
-  Object.freeze({
-    id: "image-generation",
-    name: "Image Generation Agent",
-    category: "Görsel",
-    description: "Görsel, çizim, illüstrasyon ve tasarım üretimi. Mevcut görsel üretim akışı korunur.",
-    surface: "Mevcut görsel üretim akışı",
-    status: "existing-feature",
-    statusLabel: "Mevcut özellik"
-  }),
-  Object.freeze({
-    id: "weather",
-    name: "Weather Agent",
-    category: "Bilgi",
-    description: "Hava durumu yanıtlarını, tahminleri ve mevcut hava kartlarını yönetir.",
-    surface: "Mevcut sohbet backend'i ve hava durumu kartları",
-    status: "existing-feature",
-    statusLabel: "Mevcut özellik"
-  }),
-  Object.freeze({
-    id: "location",
-    name: "Location Agent",
-    category: "Konum",
-    description: "Bölge tercihini ve hava durumu için konum bağlamını yönetir; belirsiz yer adlarında seçim kullanıcıya bırakılır.",
-    surface: "Mevcut konum tercihleri ve sohbet akışı",
-    status: "existing-feature",
-    statusLabel: "Mevcut özellik"
-  }),
-  Object.freeze({
-    id: "coding",
-    name: "Coding Agent",
-    category: "Yazılım",
-    description: "Kod analizi, hata ayıklama, test planlama ve güvenli değişiklik önerileri. Claude ana beyinini kullanacak.",
-    surface: "Claude backend skill entegrasyonu gerekli",
-    status: "backend-required",
-    statusLabel: "Backend bekleniyor"
-  }),
-  Object.freeze({
-    id: "android-device",
-    name: "Android Agent",
-    category: "Cihaz",
-    description: "Kullanıcının yetkilendirilmiş Android cihazlarına mevcut Firebase komut kuyruğu üzerinden görev gönderir.",
-    surface: "Mevcut Firebase cihaz protokolü",
-    status: "existing-protocol",
-    statusLabel: "Mevcut protokol"
-  }),
-  Object.freeze({
-    id: "windows-device",
-    name: "Windows Agent",
-    category: "Cihaz",
-    description: "Windows bilgisayarına mevcut Firebase Agent protokolü üzerinden izin verilen komutları gönderir.",
-    surface: "Mevcut Windows Agent protokolü",
-    status: "existing-protocol",
-    statusLabel: "Mevcut protokol"
-  }),
-  Object.freeze({
-    id: "pc-files",
-    name: "PC Files Agent",
-    category: "Dosyalar",
-    description: "Windows Agent'ın izin verdiği klasörlerde dosya listeleme ve sınırlandırılmış dosya transferi yapar.",
-    surface: "Mevcut Windows Agent dosya komutları",
-    status: "existing-protocol",
-    statusLabel: "Mevcut protokol"
-  }),
-  Object.freeze({
-    id: "voice",
-    name: "Voice Agent",
-    category: "Ses",
-    description: "Kullanıcı başlattığında tarayıcının Web Speech API desteğiyle sesli giriş alır.",
-    surface: "Tarayıcı Web Speech API",
-    status: "existing-feature",
-    statusLabel: "Mevcut özellik"
-  })
+  Object.freeze({ id: "weather", name: "Weather Agent", category: "Hava durumu", provider: "Open-Meteo", description: "Anlık hava, yağış, sıcaklık ve günlük tahmin." }),
+  Object.freeze({ id: "gmail", name: "Gmail Agent", category: "E-posta", provider: "Gmail API", description: "Kullanıcı izniyle e-posta arama, okuma, taslak oluşturma ve gönderme." }),
+  Object.freeze({ id: "calendar", name: "Calendar Agent", category: "Takvim", provider: "Google Calendar API", description: "Takvim etkinliklerini görüntüleme, planlama ve hatırlatmalar." }),
+  Object.freeze({ id: "drive", name: "Drive Agent", category: "Dosyalar", provider: "Google Drive API", description: "Yetkilendirilmiş Drive dosyalarını arama, görüntüleme ve yönetme." }),
+  Object.freeze({ id: "search", name: "Search Agent", category: "Araştırma", provider: "Tavily / Bing Search", description: "İnternette güncel araştırma, sonuç karşılaştırma ve kaynak gösterme." }),
+  Object.freeze({ id: "maps", name: "Maps Agent", category: "Harita", provider: "Google Maps Platform", description: "Yer arama, mesafe, rota ve yolculuk bilgileri." }),
+  Object.freeze({ id: "finance", name: "Finance Agent", category: "Finans", provider: "Frankfurter", description: "Döviz kurları ve finansal veriler; yatırım tavsiyesi vermez." }),
+  Object.freeze({ id: "news", name: "News Agent", category: "Haber", provider: "NewsAPI", description: "Güncel haberleri bulma, özetleme ve olay tarihlerini ayırma." }),
+  Object.freeze({ id: "sports", name: "Sports Agent", category: "Spor", provider: "API-Sports", description: "Canlı skor, maç programı, fikstür ve lig sonuçları." }),
+  Object.freeze({ id: "windows", name: "Windows Agent", category: "Bilgisayar", provider: "Mevcut MynAssistant Windows Agent", description: "Mevcut Firebase cihaz sahipliği ve izin verilen Windows komutları." }),
+  Object.freeze({ id: "android", name: "Android Agent", category: "Telefon", provider: "Mevcut Android bağlantısı", description: "Mevcut Firebase UID ve Android cihaz komut protokolü." })
 ]);
 
 export function getAgentById(id) {
   return AGENT_DIRECTORY.find(agent => agent.id === id) || null;
-}
-
-export function getAgentStatusCounts() {
-  return AGENT_DIRECTORY.reduce((counts, agent) => {
-    counts[agent.status] = (counts[agent.status] || 0) + 1;
-    return counts;
-  }, {});
 }
