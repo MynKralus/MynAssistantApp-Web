@@ -1,12 +1,13 @@
-const IMAGE_SUBJECT = /\b(?:görsel|resim|fotoğraf|çizim|illüstrasyon|illustration|image|picture|artwork|anime|poster|wallpaper|logo)\b/i;
-const IMAGE_ACTION = /\b(?:oluştur|oluşturur\s+musun|üret|üretebilir\s+misin|çiz|çizer\s+misin|hazırla|hazırlar\s+misin|yap|yapar\s+misin|generate|create|draw|paint|render|make)\b/i;
+const IMAGE_SUBJECT = /(?:^|[^\p{L}\p{N}_])(?:görsel|resim|fotoğraf|çizim|illüstrasyon|illustration|image|picture|artwork|anime|poster|wallpaper|logo)(?=$|[^\p{L}\p{N}_])/iu;
+const IMAGE_ACTION = /(?:^|[^\p{L}\p{N}_])(?:oluştur|oluşturur\s+musun|üret|üretebilir\s+misin|çiz|çizer\s+misin|hazırla|hazırlar\s+misin|yap|yapar\s+misin|generate|create|draw|paint|render|make)(?=$|[^\p{L}\p{N}_])/iu;
 
-const DRAWING_ACTION = /\b(?:çiz(?:er|elim|in|sene|iver|mek|di|iyor(?:um|sun|lar)?|ecek|ebilir)?|resmet(?:ti|sin|mek|sene)?|draw|draws|drawing|paint|paints|painting|sketch|sketches|illustrate|illustrates|render)\b/i;
+const DRAWING_ACTION = /(?:^|[^\p{L}\p{N}_])(?:çiz(?:er|elim|in|sene|iver|mek|di|iyor(?:um|sun|lar)?|ecek|ebilir)?|resmet(?:ti|sin|mek|sene)?|draw|draws|drawing|paint|paints|painting|sketch|sketches|illustrate|illustrates|render)(?=$|[^\p{L}\p{N}_])/iu;
 const DRAWING_STOP_WORDS = new Set([
   "bana", "lütfen", "hemen", "bir", "şunu", "bunu", "onu", "beni",
   "için", "ile", "mi", "mı", "mu", "mü", "misin", "mısın", "musun", "müsün",
   "de", "da", "ve", "the", "a", "an", "please", "me", "it", "for", "of"
-]);const IMAGE_TOOL_ACTION = /["']action["']\s*:\s*["'](?:dalle\.text2im|image_gen\.text2im|generate_image)["']/i;
+]);
+const IMAGE_TOOL_ACTION = /["']action["']\s*:\s*["'](?:dalle\.text2im|image_gen\.text2im|generate_image)["']/i;
 const IMAGE_FOLLOW_UP = /^(?:hazırla|hazır|oluştur|üret|çiz|yap|başla|devam et|evet|tamam|go ahead|do it|make it|generate it)[.!\s]*$/i;
 
 export function isImageActionMessage(value) {
