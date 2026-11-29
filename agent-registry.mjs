@@ -1,33 +1,29 @@
-/**
- * MynAssistant user-selected specialist agents.
- *
- * Public metadata only. Provider credentials, OAuth tokens and provider calls
- * stay on the authenticated Render server.
- */
+/** Public, non-secret metadata for the selected MynAssistant agents. */
 export const MAIN_BRAIN = Object.freeze({
-  id: "claude",
-  name: "Claude",
-  vendor: "Anthropic",
+  id: "cloudflare",
+  name: "Cloudflare Workers AI",
+  vendor: "Cloudflare",
   role: "Ana beyin",
-  description: "İsteği anlar, uzman ajanları yönlendirir ve sonuçları tek yanıtta birleştir.",
+  description: "Sohbeti yönetir, isteği anlar ve uzman ajanların sonuçlarını birleştirir.",
   requiredServerEnvironment: Object.freeze([
-    "ANTHROPIC_API_KEY",
-    "ANTHROPIC_MODEL"
+    "AI_API_URL",
+    "AI_API_KEY",
+    "AI_MODEL"
   ])
 });
 
 export const AGENT_DIRECTORY = Object.freeze([
-  Object.freeze({ id: "weather", name: "Weather Agent", category: "Hava durumu", provider: "Open-Meteo", description: "Anlık hava, yağış, sıcaklık ve günlük tahmin." }),
+  Object.freeze({ id: "weather", name: "Weather Agent", category: "Hava durumu", provider: "WeatherAPI", description: "Anlık hava, yağış, sıcaklık ve tahmin." }),
   Object.freeze({ id: "gmail", name: "Gmail Agent", category: "E-posta", provider: "Gmail API", description: "Kullanıcı izniyle e-posta arama, okuma, taslak oluşturma ve gönderme." }),
-  Object.freeze({ id: "calendar", name: "Calendar Agent", category: "Takvim", provider: "Google Calendar API", description: "Takvim etkinliklerini görüntüleme, planlama ve hatırlatmalar." }),
-  Object.freeze({ id: "drive", name: "Drive Agent", category: "Dosyalar", provider: "Google Drive API", description: "Yetkilendirilmiş Drive dosyalarını arama, görüntüleme ve yönetme." }),
-  Object.freeze({ id: "search", name: "Search Agent", category: "Araştırma", provider: "Tavily / Bing Search", description: "İnternette güncel araştırma, sonuç karşılaştırma ve kaynak gösterme." }),
-  Object.freeze({ id: "maps", name: "Maps Agent", category: "Harita", provider: "Google Maps Platform", description: "Yer arama, mesafe, rota ve yolculuk bilgileri." }),
-  Object.freeze({ id: "finance", name: "Finance Agent", category: "Finans", provider: "Frankfurter", description: "Döviz kurları ve finansal veriler; yatırım tavsiyesi vermez." }),
-  Object.freeze({ id: "news", name: "News Agent", category: "Haber", provider: "NewsAPI", description: "Güncel haberleri bulma, özetleme ve olay tarihlerini ayırma." }),
-  Object.freeze({ id: "sports", name: "Sports Agent", category: "Spor", provider: "API-Sports", description: "Canlı skor, maç programı, fikstür ve lig sonuçları." }),
-  Object.freeze({ id: "windows", name: "Windows Agent", category: "Bilgisayar", provider: "Mevcut MynAssistant Windows Agent", description: "Mevcut Firebase cihaz sahipliği ve izin verilen Windows komutları." }),
-  Object.freeze({ id: "android", name: "Android Agent", category: "Telefon", provider: "Mevcut Android bağlantısı", description: "Mevcut Firebase UID ve Android cihaz komut protokolü." })
+  Object.freeze({ id: "calendar", name: "Calendar Agent", category: "Takvim", provider: "Google Calendar API", description: "Takvim etkinlikleri, planlama ve hatırlatmalar." }),
+  Object.freeze({ id: "drive", name: "Drive Agent", category: "Dosyalar", provider: "Google Drive API", description: "İzin verilen Drive dosyalarını arama ve yönetme." }),
+  Object.freeze({ id: "search", name: "Search Agent", category: "Araştırma", provider: "Tavily / Bing Search", description: "İnternet araştırması ve kaynaklı sonuçlar." }),
+  Object.freeze({ id: "maps", name: "Maps Agent", category: "Harita", provider: "Google Maps Platform", description: "Yer arama, mesafe ve rota." }),
+  Object.freeze({ id: "finance", name: "Finance Agent", category: "Finans", provider: "Finansal veri sağlayıcısı (seçilecek)", description: "Döviz ve finansal veri sorguları." }),
+  Object.freeze({ id: "news", name: "News Agent", category: "Haber", provider: "Haber arama API'si (seçilecek)", description: "Güncel haberleri bulma ve özetleme." }),
+  Object.freeze({ id: "sports", name: "Sports Agent", category: "Spor", provider: "Spor veri API'si (seçilecek)", description: "Canlı skor, fikstür ve maç sonuçları." }),
+  Object.freeze({ id: "windows", name: "Windows Agent", category: "Bilgisayar", provider: "Mevcut MynAssistant Windows Agent", description: "Mevcut Firebase cihaz sahipliği ve komut akışı." }),
+  Object.freeze({ id: "android", name: "Android Agent", category: "Telefon", provider: "Mevcut Android bağlantısı", description: "Mevcut Firebase UID ve cihaz komut akışı." })
 ]);
 
 export function getAgentById(id) {
