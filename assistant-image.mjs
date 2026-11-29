@@ -69,3 +69,16 @@ export function getLegacyImageRecoveryPrompt(messages) {
   if (request?.role !== "user" || !isExplicitImageRequest(request.content)) return "";
   return request.content.trim();
 }
+
+export function getGeneratedImageDownloadUrl(value) {
+  if (!isSafeGeneratedImageUrl(value)) return "";
+  try {
+    const url = new URL(value);
+    const deliveryPath = "/image/upload/";
+    if (!url.pathname.includes(deliveryPath)) return "";
+    url.pathname = url.pathname.replace(deliveryPath, deliveryPath + "fl_attachment/");
+    return url.toString();
+  } catch {
+    return "";
+  }
+}
