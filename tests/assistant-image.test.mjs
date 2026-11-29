@@ -15,9 +15,12 @@ test("detects direct Turkish and English image creation requests", () => {
   assert.equal(isExplicitImageRequest("Draw a blue phoenix image."), true);
   assert.equal(isExplicitImageRequest("tower of god baam i çiz"), true);
   assert.equal(isExplicitImageRequest("Baam'i çiz"), true);
+  assert.equal(isExplicitImageRequest("Anime karakteri çiz"), true);
+  assert.equal(isExplicitImageRequest("Rias Gremory'yi çizsene"), true);
   assert.equal(isExplicitImageRequest("Draw Baam from Tower of God"), true);
   assert.equal(isExplicitImageRequest("Lütfen şunu çiz"), false);
   assert.equal(isExplicitImageRequest("Hava durumu nasıl?"), false);
+  assert.equal(shouldShowImageGenerationWait("tower of god baam i çiz"), true);
 });
 
 test("recognizes saved legacy image actions without showing their raw JSON", () => {
