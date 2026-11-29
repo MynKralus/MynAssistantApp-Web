@@ -31,6 +31,14 @@ test("shows an image-specific wait message for a short follow-up to a pending im
   assert.equal(shouldShowImageGenerationWait("hazırla", history), true);
 });
 
+test("recognizes the actual older assistant image-progress wording as a pending image request", () => {
+  const history = [
+    {role:"user",content:"High School DxD tarzında kızıl saçlı şeytani kanatlı anime karakteri görseli oluştur."},
+    {role:"assistant",content:"Görsel üretim süreci tamamen sistem tarafından otomatik olarak yürütülüyor. Ben gerekli komutu gönderdim ve şu an yapay zeka görseli çiziyor. Süreç tamamlandığında görsel otomatik olarak bu mesajın altında belirecektir."}
+  ];
+  assert.equal(shouldShowImageGenerationWait("hazırla", history), true);
+});
+
 test("does not show image wait for ordinary short follow-ups", () => {
   const history = [
     { role: "user", content: "Bana bir anime görseli oluştur." },
