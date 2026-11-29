@@ -33,15 +33,17 @@ export function shouldShowImageGenerationWait(value, history = []) {
     message?.role === "assistant" &&
     typeof message.content === "string" &&
     /görsel|resim|image/i.test(message.content) &&
-    /üret\\w*|oluştur\\w*|hazırlan\\w*|çiz\\w*|işlen\\w*|komut.{0,30}gönder|arka\\s+planda/i.test(message.content)
+    /üret\w*|oluştur\w*|hazırlan\w*|çiz\w*|işlen\w*|komut.{0,30}gönder|arka\s+planda/i.test(message.content)
+  );
+  const hasPreviousImagePrompt = (Array.isArray(history) ? history.slice(-20) : []).some(message =>
+    message?.role === "user" &&
+    typeof message.content === "string" &&
+    isExplicitImageRequest(message.content)
   );
   return Boolean(
     IMAGE_FOLLOW_UP.test(text) &&
-    (lastUserRequest || ((hasPendingImageAction || hasGenerationAcknowledgement) &&
-      [...recent].reverse().some(message =>
-        message?.role === "user" && typeof message.content === "string" &&
-        isExplicitImageRequest(message.content)
-      )))
+    hasPreviousImagePrompt &&
+    (lastUserRequest || hasPendingImageAction || hasGenerationAcknowledgement)
   );
 }
 
