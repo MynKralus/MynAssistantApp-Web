@@ -39,7 +39,7 @@ test("closed dialog is hidden from document flow until opened as a modal", () =>
 
 test("image frame and stage have no black panel, border or padding", () => {
   const frameStart = css.indexOf(".generated-image-lightbox__frame,");
-  const frameEnd = css.indexOf("\\n}", frameStart);
+  const frameEnd = css.indexOf("}", frameStart);
   assert.ok(frameStart >= 0 && frameEnd > frameStart, "frame and stage CSS rule exists");
   const frame = css.slice(frameStart, frameEnd);
   assert.match(frame, /padding:\s*0 !important;/);
