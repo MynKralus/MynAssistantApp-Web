@@ -39,6 +39,15 @@ test("shows an image-specific wait message for a short follow-up to a pending im
   assert.equal(shouldShowImageGenerationWait("hazırla", history), true);
 });
 
+test("resumes a new named-character draw request after a previous image result", () => {
+  const history = [
+    {role:"user",content:"High School DxD tarzında kızıl saçlı anime görseli oluştur."},
+    {role:"assistant",content:"Görselini hazırladım. İstek: High School DxD tarzında kızıl saçlı anime görseli oluştur.",imageUrl:"https://res.cloudinary.com/myncloud/image/upload/v1/previous.jpg"},
+    {role:"user",content:"tower of god baam i çiz"}
+  ];
+  assert.equal(shouldShowImageGenerationWait("hazırla", history), true);
+});
+
 test("recognizes the actual older assistant image-progress wording as a pending image request", () => {
   const history = [
     {role:"user",content:"High School DxD tarzında kızıl saçlı şeytani kanatlı anime karakteri görseli oluştur."},
