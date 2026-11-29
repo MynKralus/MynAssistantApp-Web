@@ -2440,3 +2440,83 @@ body.has-generated-image-lightbox { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .generated-image-lightbox__button { transition: none; }
 }
+
+
+/* Agent directory: status-first cards, matching the existing settings surface. */
+.agent-directory-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 14px 0 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.agent-directory-summary strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.agent-directory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 10px;
+}
+.agent-directory-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--panel-2) 78%, transparent);
+}
+.agent-directory-card-top {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 9px;
+}
+.agent-directory-card-top > div { min-width: 0; }
+.agent-directory-card h4 {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.agent-directory-card .pill {
+  max-width: 125px;
+  flex: 0 0 auto;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.35;
+}
+.agent-directory-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.agent-directory-category {
+  color: var(--mint);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .55px;
+  text-transform: uppercase;
+}
+.agent-directory-surface {
+  margin-top: auto;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.4;
+}
+body.light-theme .agent-directory-card {
+  background: rgba(255,255,255,.72);
+}
+@media (max-width: 600px) {
+  .agent-directory-grid { grid-template-columns: minmax(0, 1fr); }
+  .agent-directory-card-top { flex-wrap: wrap; }
+  .agent-directory-card .pill { max-width: 100%; }
+}
