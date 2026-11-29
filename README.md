@@ -39,11 +39,11 @@ Ayarlar masaüstünde dikey kategori menüsü, küçük ekranlarda yatay kaydır
 
 ## Ajan mimarisi
 
-- Web'deki `agent-registry.mjs` dosyası Claude ana beyin ve kullanıcının seçtiği 11 uzman ajanı tanımlar.
+- Web'deki `agent-registry.mjs` dosyası **Cloudflare Workers AI** ana beyni ve kullanıcının seçtiği 11 uzman ajanı tanımlar.
 - **Ayarlar → Ajanlar**, Firebase ID token ile `GET /api/v1/agents/capabilities` çağırarak Render sunucusundan bağlantı durumlarını alır.
-- Weather Agent, Open-Meteo geocoding ve forecast servislerini kullanır; mevcut hava kartının metin sözleşmesi ve aynı isimli yerler için seçim davranışı korunur.
-- Claude için `ANTHROPIC_API_KEY` ve `ANTHROPIC_MODEL` yalnızca Render Environment'da saklanır. Claude anahtarının olmadığı kurulumlarda mevcut Cloudflare chat sağlayıcısı geriye dönük yedek olarak kalır.
-- Gmail, Calendar ve Drive işlemleri kullanıcı başına Google OAuth izni gerektirir; genel sunucu anahtarı kullanıcı posta kutusu veya Drive erişiminin yerine geçmez.
-- Sağlayıcı anahtarları frontend'e, Firebase istemci config dosyasına veya localStorage'a eklenmez.
-- Mevcut `POST /api/v1/assistant/chat` sözleşmesi ve Android/Windows Firebase cihaz protokolü korunur.
-
+- Weather Agent mevcut **WeatherAPI** bağlantısını kullanır. Hava kartı ve sohbet API sözleşmesi korunur.
+- Cloudflare bağlantısı mevcut `AI_API_URL`, `AI_API_KEY` ve `AI_MODEL` Render değişkenlerini kullanır; tarayıcıda gizli anahtar tutulmaz.
+- Gmail, Calendar ve Drive işlemleri kullanıcı başına Google OAuth izni gerektirir; API anahtarı tek başına kullanıcı posta kutusu veya Drive erişimi sağlamaz.
+- Search, Maps, Finance, News ve Sports sağlayıcıları planlama sırasında seçilecek; bu kartlar hazır entegrasyon gibi gösterilmez.
+- Windows ve Android ajanları mevcut Firebase UID, cihaz sahipliği ve komut protokollerini kullanmaya devam eder.
+- Mevcut `POST /api/v1/assistant/chat` sözleşmesi ve sohbet/cihaz ekran düzeni korunur.
