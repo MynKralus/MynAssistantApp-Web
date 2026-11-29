@@ -1107,7 +1107,8 @@ function renderSettings() {
         .map(agent => [agent.id, agent])
     );
     const statusLabel = status => ({
-      "ready": "Hazır",
+      "ready": "Sağlayıcı doğrulandı",
+      "credential-present": "Anahtar tanımlı",
       "existing-protocol": "Mevcut bağlantı",
       "migration-pending": "Sağlayıcı geçişi bekliyor",
       "oauth-required": "Google OAuth gerekli",
@@ -1124,11 +1125,11 @@ function renderSettings() {
             <h3>${esc(MAIN_BRAIN.name)} · Ana beyin</h3>
             <p>${esc(MAIN_BRAIN.description)}</p>
           </div>
-          <span class="pill ${serverBrain?.configured ? "success" : "warning"}">${serverBrain ? (serverBrain.configured ? "Render bağlantısı hazır" : "Render anahtarı gerekli") : "Sunucu durumu bekleniyor"}</span>
+          <span class="pill ${serverBrain?.configured ? "success" : "warning"}">${serverBrain ? (serverBrain.configured ? "Render ayarları mevcut" : "Render ayarı gerekli") : "Sunucu durumu bekleniyor"}</span>
         </div>
         <div class="settings-status-panel">
           <strong>${esc(serverBrain?.model || "@cf/google/gemma-4-26b-a4b-it")}</strong>
-          <span>${serverBrain?.configured ? "Cloudflare Workers AI Render sunucusunda yapılandırılmış; mevcut sohbet akışı bu sağlayıcı üzerinden devam eder." : "Cloudflare Workers AI ana beyin olarak seçildi. AI_API_URL, AI_API_KEY ve AI_MODEL yalnızca Render Environment üzerinden okunur."}</span>
+          <span>${serverBrain?.configured ? "Cloudflare ayarları Render Environment içinde tanımlı. Sağlayıcının gerçek erişimi istek yanıtıyla doğrulanır." : "Cloudflare Workers AI ana beyin olarak seçildi. AI_API_URL, AI_API_KEY ve AI_MODEL yalnızca Render Environment üzerinden okunur."}</span>
         </div>
         
       </section>
