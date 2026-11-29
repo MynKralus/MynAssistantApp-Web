@@ -47,3 +47,12 @@ export function isSafeGeneratedImageUrl(value) {
     return false;
   }
 }
+
+export function getLegacyImageRecoveryPrompt(messages) {
+  if (!Array.isArray(messages) || messages.length < 2) return "";
+  const action = messages[messages.length - 1];
+  const request = messages[messages.length - 2];
+  if (action?.role !== "assistant" || !isImageActionMessage(action.content)) return "";
+  if (request?.role !== "user" || !isExplicitImageRequest(request.content)) return "";
+  return request.content.trim();
+}
