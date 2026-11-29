@@ -4,7 +4,8 @@ import {
   isImageActionMessage,
   isExplicitImageRequest,
   shouldShowImageGenerationWait,
-  isSafeGeneratedImageUrl
+  isSafeGeneratedImageUrl,
+  getLegacyImageRecoveryPrompt
 } from "../assistant-image.mjs";
 
 test("detects direct Turkish and English image creation requests", () => {
@@ -47,4 +48,19 @@ test("accepts HTTPS Cloudinary image URLs only", () => {
   assert.equal(isSafeGeneratedImageUrl("http://res.cloudinary.com/myncloud/image/upload/a.jpg"), false);
   assert.equal(isSafeGeneratedImageUrl("https://example.com/image/upload/a.jpg"), false);
   assert.equal(isSafeGeneratedImageUrl("javascript:alert(1)"), false);
+});
+
+test("extracts the immediately preceding user prompt for automatic legacy image recovery", () => {
+  assert.equal(getLegacyImageRecoveryPrompt([
+    {role:"user",content:"Bana bir anime görseli oluştur."},
+    {role:"assistant",content:'{"action":"dalle.text2im","action_input":"..."}'}
+  ]), "Bana bir anime görseli oluştur.");
+  assert.equal(getLegacyImageRecoveryPrompt([
+    {role:"user",content:"Merhaba"},
+    {role:"assistant",content:'{"action":"dalle.text2im","action_input":"..."}'}
+  ]), "");
+  assert.equal(getLegacyImageRecoveryPrompt([
+    {role:"user",content:"Bana bir anime görseli oluştur."},
+    {role:"assistant",content:"Görseli hazırlıyorum."}
+  ]), "");
 });
