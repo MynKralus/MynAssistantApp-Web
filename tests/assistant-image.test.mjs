@@ -13,6 +13,10 @@ test("detects direct Turkish and English image creation requests", () => {
   assert.equal(isExplicitImageRequest("Bana bir anime görseli oluştur."), true);
   assert.equal(isExplicitImageRequest("High School DxD için bir illustration generate"), true);
   assert.equal(isExplicitImageRequest("Draw a blue phoenix image."), true);
+  assert.equal(isExplicitImageRequest("tower of god baam i çiz"), true);
+  assert.equal(isExplicitImageRequest("Baam'i çiz"), true);
+  assert.equal(isExplicitImageRequest("Draw Baam from Tower of God"), true);
+  assert.equal(isExplicitImageRequest("Lütfen şunu çiz"), false);
   assert.equal(isExplicitImageRequest("Hava durumu nasıl?"), false);
 });
 
