@@ -45,3 +45,27 @@ test("lightbox keeps same-page close, keyboard and focus-return behavior", () =>
   assert.match(app, /returnFocus\.focus\(\{preventScroll:true\}\)/);
   assert.doesNotMatch(app.slice(app.indexOf("const imageMarkup = imageUrl"), app.indexOf("const textMarkup")), /target="_blank"/);
 });
+
+
+test("lightbox removes its black frame and places share beside download at bottom-right", () => {
+  const start = app.indexOf("function ensureGeneratedImageLightbox()");
+  const end = app.indexOf("function openGeneratedImageLightbox(", start);
+  const block = app.slice(start, end);
+  assert.match(block, /generated-image-lightbox__share/);
+  assert.match(block, /shareGeneratedImage\(activeImage\?\.src/);
+  assert.match(block, /canvas\.append\(image, title, close, share, download\)/);
+  assert.match(css, /\.generated-image-lightbox\s*\{[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*box-shadow:\s*none;/s);
+  assert.match(css, /\.generated-image-lightbox__stage\s*\{[^}]*padding:\s*0;[^}]*background:\s*transparent;/s);
+  assert.match(css, /\.generated-image-lightbox__share\s*\{[^}]*right:\s*62px;[^}]*bottom:\s*12px;/s);
+  assert.match(css, /\.generated-image-lightbox__download\s*\{[^}]*right:\s*12px;[^}]*bottom:\s*12px;/s);
+});
+
+test("sharing uses the native share sheet or copies the safe image URL", () => {
+  const start = app.indexOf("async function shareGeneratedImage(");
+  const end = app.indexOf("function openGeneratedImageLightbox(", start);
+  const block = app.slice(start, end);
+  assert.match(block, /navigator\.share\(\{title, text, url: imageUrl\}\)/);
+  assert.match(block, /navigator\.clipboard\.writeText\(imageUrl\)/);
+  assert.match(block, /error\?\.name === "AbortError"/);
+  assert.match(block, /isSafeGeneratedImageUrl\(imageUrl\)/);
+});
