@@ -31,6 +31,22 @@ test("dialog hugs the image instead of reserving empty viewport-width side panel
   assert.match(css, /\.generated-image-lightbox__stage\s*\{[^}]*width:\s*fit-content;/s);
 });
 
+test("closed dialog is hidden from document flow until opened as a modal", () => {
+  assert.match(css, /\.generated-image-lightbox:not\(\[open\]\)\s*\{[^}]*display:\s*none\s*!important;/s);
+  assert.match(css, /\.generated-image-lightbox\[open\]\s*\{[^}]*position:\s*fixed;[^}]*inset:\s*0;[^}]*display:\s*flex;/s);
+  assert.match(app, /dialog\.showModal\(\)/);
+});
+
+test("image frame and stage have no black panel, border or padding", () => {
+  const frame = css.slice(css.indexOf(".generated-image-lightbox__frame,"), css.indexOf(".generated-image-lightbox__canvas {"));
+  assert.match(frame, /padding:\s*0 !important;/);
+  assert.match(frame, /border:\s*0 !important;/);
+  assert.match(frame, /background:\s*transparent !important;/);
+  assert.match(frame, /box-shadow:\s*none !important;/);
+  assert.match(css, /@media \(max-width: 600px\)/);
+  assert.doesNotMatch(css, /\.generated-image-lightbox__stage\s*\{[^}]*padding:\s*8px;/s);
+});
+
 test("preview image is slightly smaller and the page behind it is visibly blurred", () => {
   assert.match(css, /\.generated-image-lightbox__image\s*\{[^}]*max-width:\s*min\(74vw, 560px\);[^}]*max-height:\s*78dvh;/s);
   assert.match(css, /\.generated-image-lightbox::backdrop\s*\{[^}]*background:\s*rgba\(4,6,12,\.58\);[^}]*-webkit-backdrop-filter:\s*blur\(14px\)[^}]*backdrop-filter:\s*blur\(14px\)/s);

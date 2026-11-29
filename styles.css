@@ -2276,57 +2276,56 @@ body.light-theme .weather-location-choice:hover:not(:disabled) {
 }
 
 
-/* Compact same-page image preview. The dialog hugs the image instead of
-   stretching across the viewport, leaving no oversized empty side panels. */
-body.has-generated-image-lightbox { overflow: hidden; }
-.generated-image-lightbox {
-  display: block;
+/* Same-page image dialog: hidden unless opened as a native modal. */
+.generated-image-lightbox:not([open]) {
+  display: none !important;
+}
+.generated-image-lightbox[open] {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: fit-content;
   height: fit-content;
   max-width: min(84vw, 900px);
   max-height: 84dvh;
   margin: auto;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
+  padding: 0 !important;
+  overflow: visible;
+  border: 0 !important;
   border-radius: 0;
-  outline: 0;
+  outline: none !important;
   color: var(--text);
-  background: transparent;
-  box-shadow: none;
+  background: transparent !important;
+  box-shadow: none !important;
 }
+body.has-generated-image-lightbox { overflow: hidden; }
 .generated-image-lightbox::backdrop {
   background: rgba(4,6,12,.58);
   -webkit-backdrop-filter: blur(14px) saturate(.72);
   backdrop-filter: blur(14px) saturate(.72);
 }
-.generated-image-lightbox__frame {
+.generated-image-lightbox__frame,
+.generated-image-lightbox__stage,
+.generated-image-lightbox__canvas {
   display: block;
-  width: fit-content;
-  height: fit-content;
-  max-width: 84vw;
-  max-height: 84dvh;
-}
-.generated-image-lightbox__stage {
-  display: grid;
-  place-items: center;
   width: fit-content;
   height: fit-content;
   max-width: 84vw;
   max-height: 84dvh;
   min-width: 0;
   min-height: 0;
-  padding: 0;
+  margin: 0 !important;
+  padding: 0 !important;
   overflow: visible;
-  background: transparent;
+  border: 0 !important;
+  outline: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 .generated-image-lightbox__canvas {
   position: relative;
-  display: inline-block;
-  width: fit-content;
-  height: fit-content;
-  max-width: 100%;
-  max-height: 100%;
   line-height: 0;
   isolation: isolate;
 }
@@ -2336,9 +2335,14 @@ body.has-generated-image-lightbox { overflow: hidden; }
   height: auto;
   max-width: min(74vw, 560px);
   max-height: 78dvh;
-  object-fit: contain;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
   border-radius: 8px;
-  box-shadow: 0 12px 34px rgba(0,0,0,.22);
+  background: transparent;
+  box-shadow: none !important;
+  object-fit: contain;
   user-select: none;
 }
 .generated-image-lightbox__title {
@@ -2408,17 +2412,16 @@ body.has-generated-image-lightbox { overflow: hidden; }
 .generated-image-lightbox__download[hidden] { display: none; }
 
 @media (max-width: 600px) {
-  .generated-image-lightbox {
+  .generated-image-lightbox[open] {
     max-width: calc(100vw - 20px);
     max-height: calc(86dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
-    border-radius: 13px;
   }
   .generated-image-lightbox__frame,
-  .generated-image-lightbox__stage {
+  .generated-image-lightbox__stage,
+  .generated-image-lightbox__canvas {
     max-width: calc(100vw - 20px);
     max-height: calc(86dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   }
-  .generated-image-lightbox__stage { padding: 8px; }
   .generated-image-lightbox__image {
     max-width: calc(100vw - 40px);
     max-height: calc(78dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
