@@ -1,4 +1,4 @@
-const CACHE_NAME = "mynassistant-web-shell-v35";
+const CACHE_NAME = "mynassistant-web-shell-v36";
 const SHELL_FILES = [
   "./",
   "./index.html",
@@ -7,6 +7,7 @@ const SHELL_FILES = [
   "./weather-card.mjs",
   "./location-preferences.mjs",
   "./assistant-image.mjs",
+  "./agent-registry.mjs",
   "./firebase-config.js",
   "./mynassistant-logo.webp",
   "./assets/mynassistant-ribbons-layer.webp",
