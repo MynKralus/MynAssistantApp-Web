@@ -10,6 +10,7 @@ import {
   addDoc, serverTimestamp, Timestamp, setDoc
 } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
+import { MAIN_BRAIN, AGENT_DIRECTORY } from "./agent-registry.mjs";
 import { renderWeatherCard } from "./weather-card.mjs";
 import {
   REGION_PREFERENCES,
@@ -28,13 +29,13 @@ import {
 // Lets the HTML shell detect a failed module import instead of remaining on the splash screen.
 window.__MYN_APP_MODULE_LOADED__ = true;
 
-const APP_VERSION = "0.3.1-web";
+const APP_VERSION = "0.3.2-web";
 const MAX_TRANSFER_BYTES = 500_000;
 const COMMAND_TIMEOUT_MS = 90_000;
 const ONLINE_WINDOW_MS = 180_000;
 const MAX_ASSISTANT_SESSIONS = 8;
 const MAX_ASSISTANT_MESSAGES = 40;
-const SETTINGS_TABS = ["Genel", "Agent", "Hesap", "İzinler", "Eklentiler", "Başlangıç", "Hata günlükleri"];
+const SETTINGS_TABS = ["Genel", "Agent", "Ajanlar", "Hesap", "İzinler", "Eklentiler", "Başlangıç", "Hata günlükleri"];
 const NAV = [
   ["home", "Ana sayfa", "home"],
   ["account", "Hesabım", "user"],
@@ -285,6 +286,8 @@ const state = {
   composerMode: storageGet("myn-composer-mode", "chat") === "command" ? "command" : "chat",
   assistantMessages: [], assistantSessions: [], assistantSessionId: "",
   assistantBusy: false, assistantError: "",
+  agentCapabilities: null, agentCapabilitiesBusy: false, agentCapabilitiesError: "",
+  agentCapabilitiesUid: "",
   assistantBusyLabel: "MynAssistant yanıt hazırlıyor…",
   assistantProgressImage: false,
   assistantProgressPercent: 0,
@@ -965,11 +968,66 @@ function renderDesktopPairingCard() {
   </section>`;
 }
 
+async function loadAgentCapabilities() {
+  const requestUid = state.user?.uid || "";
+  if (!requestUid) {
+    state.agentCapabilities = null;
+    state.agentCapabilitiesUid = "";
+    state.agentCapabilitiesError = "Ajan bağlantı durumlarını görmek için önce MynAssistant hesabında oturum aç.";
+    state.agentCapabilitiesBusy = false;
+    render();
+    return;
+  }
+  if (state.agentCapabilitiesBusy) return;
+
+  state.agentCapabilitiesBusy = true;
+  state.agentCapabilitiesError = "";
+  render();
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12_000);
+  try {
+    const token = await state.user.getIdToken(false);
+    if (!token) throw new Error("MynAssistant oturumu doğrulanamadı. Yeniden giriş yap.");
+    const response = await fetch("https://mynassistant-server.onrender.com/api/v1/agents/capabilities", {
+      method: "GET",
+      signal: controller.signal,
+      headers: { Accept: "application/json", Authorization: "Bearer " + token }
+    });
+    if (state.user?.uid !== requestUid) return;
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (response.status === 401) throw new Error("Oturum doğrulanamadı. Çıkış yapıp tekrar giriş yap.");
+      if (response.status === 429) throw new Error("Ajan durumunu çok sık yeniledin. Biraz bekleyip tekrar dene.");
+      throw new Error(body.detail || body.title || "Ajan bağlantı durumu alınamadı (HTTP " + response.status + ").");
+    }
+    if (!Array.isArray(body.agents) || !body.mainBrain || typeof body.mainBrain.configured !== "boolean") {
+      throw new Error("Sunucudan gelen ajan durumu beklenen biçimde değil.");
+    }
+    const allowedIds = new Set(AGENT_DIRECTORY.map(agent => agent.id));
+    const received = body.agents.filter(agent => agent && allowedIds.has(agent.id));
+    state.agentCapabilities = { ...body, agents: received };
+    state.agentCapabilitiesUid = requestUid;
+  } catch (error) {
+    if (state.user?.uid === requestUid) {
+      state.agentCapabilitiesError = error?.name === "AbortError"
+        ? "Ajan sunucusu 12 saniye içinde yanıt vermedi. Tekrar deneyebilirsin."
+        : error?.message || "Ajan bağlantı durumu alınamadı.";
+      logIssue("MYN-WEB-AGENTS-001", "Ajan bağlantıları", state.agentCapabilitiesError, error?.name || "");
+    }
+  } finally {
+    clearTimeout(timeout);
+    if (state.user?.uid === requestUid) state.agentCapabilitiesBusy = false;
+    if (state.settingsTab === "Ajanlar") render();
+  }
+}
+
 function renderSettings() {
   const tab = state.settingsTab;
   const tabDescriptions = {
     "Genel": "Görünüm ve uygulama tercihleri",
     "Agent": "Windows bağlantı durumu",
+    "Ajanlar": "Cloudflare ana beyin ve 11 uzman ajan",
     "Hesap": "Hesap ve cihaz eşleştirme",
     "İzinler": "Tarayıcı izinleri ve destek",
     "Eklentiler": "Web özellikleri ve entegrasyonlar",
@@ -1039,6 +1097,75 @@ function renderSettings() {
       <section class="settings-card">
         <h3>Bağlantı yöntemi</h3>
         <p>Web istemcisi cihaz durumunu ve komut kuyruğunu mevcut Firebase/Firestore protokolü üzerinden kullanır. Yönetici API'si bu bağlantının yerine geçmez.</p>
+      </section>`;
+  } else if (tab === "Ajanlar") {
+    const serverBrain = state.agentCapabilitiesUid === state.user?.uid
+      ? state.agentCapabilities?.mainBrain
+      : null;
+    const serverAgents = new Map(
+      (state.agentCapabilitiesUid === state.user?.uid ? state.agentCapabilities?.agents || [] : [])
+        .map(agent => [agent.id, agent])
+    );
+    const statusLabel = status => ({
+      "ready": "Hazır",
+      "existing-protocol": "Mevcut bağlantı",
+      "migration-pending": "Sağlayıcı geçişi bekliyor",
+      "oauth-required": "Google OAuth gerekli",
+      "credential-required": "Render anahtarı gerekli",
+      "credential-present-integration-pending": "Anahtar var · entegrasyon bekliyor",
+      "integration-pending": "Entegrasyon bekliyor",
+      "planned": "Planlanacak"
+    })[status] || "Durum doğrulanmadı";
+    const statusClass = status => ["ready", "existing-protocol"].includes(status) ? "success" : "warning";
+    body = `
+      <section class="settings-card">
+        <div class="settings-card-heading">
+          <div>
+            <h3>${esc(MAIN_BRAIN.name)} · Ana beyin</h3>
+            <p>${esc(MAIN_BRAIN.description)}</p>
+          </div>
+          <span class="pill ${serverBrain?.configured ? "success" : "warning"}">${serverBrain ? (serverBrain.configured ? "Render bağlantısı hazır" : "Render anahtarı gerekli") : "Sunucu durumu bekleniyor"}</span>
+        </div>
+        <div class="settings-status-panel">
+          <strong>${esc(serverBrain?.model || "@cf/google/gemma-4-26b-a4b-it")}</strong>
+          <span>${serverBrain?.configured ? "Cloudflare Workers AI Render sunucusunda yapılandırılmış; mevcut sohbet akışı bu sağlayıcı üzerinden devam eder." : "Cloudflare Workers AI ana beyin olarak seçildi. AI_API_URL, AI_API_KEY ve AI_MODEL yalnızca Render Environment üzerinden okunur."}</span>
+        </div>
+        
+      </section>
+      <section class="settings-card">
+        <div class="settings-card-heading">
+          <div>
+            <h3>Seçili uzman ajanlar</h3>
+            <p>Bu 11 ajan merkezi yönlendirme planına dahildir. Bağlantı durumları Render sunucusundan alınır.</p>
+          </div>
+          <span class="pill">${AGENT_DIRECTORY.length} ajan</span>
+        </div>
+        <div class="agent-directory-summary">
+          <span><strong>${AGENT_DIRECTORY.length}</strong> seçili ajan</span>
+          <span><strong>${AGENT_DIRECTORY.filter(agent => ["windows", "android"].includes(agent.id)).length}</strong> mevcut cihaz protokolü</span>
+        </div>
+        <div class="agent-directory-grid">
+          ${AGENT_DIRECTORY.map(agent => {
+            const serverAgent = serverAgents.get(agent.id);
+            const label = serverAgent ? statusLabel(serverAgent.state) : "Durum alınmadı";
+            const provider = serverAgent?.provider || agent.provider;
+            return '<article class="agent-directory-card">' +
+              '<div class="agent-directory-card-top"><div><span class="agent-directory-category">' + esc(agent.category) + '</span><h4>' + esc(agent.name) + '</h4></div>' +
+              '<span class="pill ' + statusClass(serverAgent?.state) + '">' + esc(label) + '</span></div>' +
+              '<p>' + esc(agent.description) + '</p>' +
+              '<span class="agent-directory-surface">' + esc(provider) + '</span>' +
+            '</article>';
+          }).join("")}
+        </div>
+        ${state.agentCapabilitiesBusy ? '<p class="settings-note" role="status">Render ajan bağlantıları kontrol ediliyor…</p>' : ""}
+        ${state.agentCapabilitiesError ? '<p class="assistant-chat-error" role="alert">' + esc(state.agentCapabilitiesError) + '</p>' : ""}
+        <div class="form-actions settings-actions">
+          <button class="button secondary small-button" type="button" data-action="refresh-agent-capabilities" ${state.agentCapabilitiesBusy ? "disabled" : ""}>${state.agentCapabilitiesBusy ? "Kontrol ediliyor…" : "Bağlantıları yenile"}</button>
+        </div>
+      </section>
+      <section class="settings-card">
+        <h3>Güvenlik ve yetkilendirme</h3>
+        <p>Sağlayıcı anahtarları yalnızca Render Environment'da tutulur. Gmail, Calendar ve Drive için kullanıcının Google hesabından ayrı OAuth izni gerekir. Bu ekranda gizli anahtar, OAuth access token veya refresh token gösterilmez.</p>
       </section>`;
   } else if (tab === "Hesap") {
     body = `
@@ -2362,7 +2489,12 @@ document.addEventListener("click", async event => {
     } else if (page) {
       if (page === "auth" && !state.user) state.authMode="login";
       navigate(page);
-    } else if (tab) { if (tab !== "Agent") stopDesktopQrScan(); state.settingsTab=tab; render(); }
+    } else if (tab) {
+      if (tab !== "Agent") stopDesktopQrScan();
+      state.settingsTab = tab;
+      render();
+      if (tab === "Ajanlar") await loadAgentCapabilities();
+    }
     else if (button.dataset.target) {
       const selected = button.dataset.target;
       const id = button.dataset.targetId || "";
@@ -2392,6 +2524,7 @@ document.addEventListener("click", async event => {
       render();
       document.querySelector(".toolbar-history")?.focus({preventScroll:true});
     }
+    else if (action === "refresh-agent-capabilities") { await loadAgentCapabilities(); }
     else if (action === "switch-assistant-session") { switchAssistantSession(button.dataset.id); }
     else if (action === "select-weather-location") {
       const option = String(button.dataset.option || "");
