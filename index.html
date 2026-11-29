@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./mynassistant-icon-192.png">
   <link rel="apple-touch-icon" href="./mynassistant-icon-192.png">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./styles.css?v=image-generation-v5-20261129">
+  <link rel="stylesheet" href="./styles.css?v=image-generation-v6-20261129">
 </head>
 <body>
   <div id="app" class="boot-screen" role="status" aria-live="polite">
@@ -21,6 +21,35 @@
     <span>Başlatılıyor…</span>
   </div>
   <noscript>Bu uygulamayı kullanmak için JavaScript etkin olmalıdır.</noscript>
-  <script type="module" src="./app.js?v=image-generation-v5-20261129"></script>
+  <script>
+    (() => {
+      const root = document.getElementById("app");
+      const showRecovery = (reason) => {
+        if (!root || root.dataset.recoveryShown === "true") return;
+        root.dataset.recoveryShown = "true";
+        root.className = "boot-screen";
+        root.innerHTML = '<img src="./mynassistant-logo.webp" alt="" width="58" height="58"><strong>MynAssistant açılamadı</strong><p style="max-width:300px;text-align:center;padding:0 18px">Uygulama dosyası yüklenemedi. İnternet bağlantısını kontrol et veya önbelleği yenileyerek tekrar aç.</p><small style="max-width:300px;text-align:center">' + String(reason || "Modül yükleme zaman aşımı").replace(/[&<>"]/g, "") + '</small><button id="myn-recover-app" type="button" style="margin-top:14px;padding:11px 16px;border:0;border-radius:10px;background:#8b9cff;color:#101522;font-weight:700;cursor:pointer">Önbelleği yenile ve yeniden aç</button>';
+        document.getElementById("myn-recover-app")?.addEventListener("click", async () => {
+          try {
+            const registrations = await navigator.serviceWorker?.getRegistrations?.() || [];
+            await Promise.all(registrations.map(item => item.unregister()));
+            const keys = await caches?.keys?.() || [];
+            await Promise.all(keys.map(key => caches.delete(key)));
+          } catch {}
+          location.reload();
+        });
+      };
+      window.addEventListener("error", event => {
+        if (event.target && event.target.tagName === "SCRIPT") showRecovery("Uygulama modülü yüklenemedi.");
+      }, true);
+      window.addEventListener("unhandledrejection", event => {
+        showRecovery(event.reason?.message || "Uygulama başlatılırken beklenmeyen hata.");
+      });
+      setTimeout(() => {
+        if (!window.__MYN_APP_MODULE_LOADED__) showRecovery("Uygulama modülü 12 saniyede yüklenemedi.");
+      }, 12000);
+    })();
+  </script>
+  <script type="module" src="./app.js?v=image-generation-v6-20261129"></script>
 </body>
 </html>
