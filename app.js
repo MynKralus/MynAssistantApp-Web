@@ -20,10 +20,11 @@ import {
 import {
   isSafeGeneratedImageUrl,
   isImageActionMessage,
+  getLegacyImageRecoveryPrompt,
   shouldShowImageGenerationWait
 } from "./assistant-image.mjs";
 
-const APP_VERSION = "0.3.0-web";
+const APP_VERSION = "0.3.1-web";
 const MAX_TRANSFER_BYTES = 500_000;
 const COMMAND_TIMEOUT_MS = 90_000;
 const ONLINE_WINDOW_MS = 180_000;
@@ -281,6 +282,7 @@ const state = {
   assistantMessages: [], assistantSessions: [], assistantSessionId: "",
   assistantBusy: false, assistantError: "",
   assistantBusyLabel: "MynAssistant yanıt hazırlıyor…",
+  assistantImageRecoverySessionId: "",
   weatherLocation: null, weatherLocationBusy: false,
   feedback: "", logs: loadLogs(),
   fileListing: null, filesDeviceId: "", filesLoading: false,
@@ -520,12 +522,8 @@ function renderAssistantConversation() {
     const textMarkup = message.content ? '<p>' + esc(message.content) + '</p>' : "";
     let messageBody = weatherCard || textMarkup + imageMarkup;
     if (pendingImageAction && !imageUrl) {
-      messageBody =
-        '<div class="assistant-image-pending">' +
-          '<p>Bu sohbette tamamlanmamış bir görsel üretim isteği var.</p>' +
-          '<button type="button" class="button secondary small-button" data-action="run-pending-image" ' +
-            (state.assistantBusy ? 'disabled' : '') + '>Görseli oluştur</button>' +
-        '</div>';
+      // Legacy model tool JSON is never exposed as chat text or a manual action.
+      messageBody = '<p class="assistant-image-recovery-note">Görsel isteği otomatik olarak yeniden başlatılıyor…</p>';
     }
 
     if (!weatherCard && locationChoices) {
@@ -1599,6 +1597,25 @@ async function toggleWeatherLocation() {
     useApproximate();
   }
 }
+function resumePendingImageGeneration() {
+  if (!state.user || state.assistantBusy || !state.assistantSessionId) return;
+  const sessionId = state.assistantSessionId;
+  if (state.assistantImageRecoverySessionId === sessionId) return;
+  const prompt = getLegacyImageRecoveryPrompt(state.assistantMessages);
+  if (!prompt) return;
+
+  // Remove the obsolete tool-call bubble and its original prompt before replaying once.
+  state.assistantImageRecoverySessionId = sessionId;
+  state.assistantMessages.splice(-2, 2);
+  persistAssistantSessions();
+  render();
+  window.setTimeout(() => {
+    if (state.user && state.assistantSessionId === sessionId && !state.assistantBusy) {
+      void sendAssistantMessage(prompt);
+    }
+  }, 0);
+}
+
 async function sendAssistantMessage(raw) {
   const content = String(raw || "").trim();
   if (!content) { showToast("Önce bir soru yaz."); return; }
@@ -1661,6 +1678,9 @@ async function sendAssistantMessage(raw) {
     const imageUrl = typeof body.imageUrl === "string" && body.imageUrl
       ? body.imageUrl
       : "";
+    if (isImageActionMessage(reply) && !imageUrl) {
+      throw new Error("Görsel üretim komutu alındı ancak sunucu görsel sonucunu döndürmedi. Render üzerindeki MynAssistant Server dağıtımını kontrol et.");
+    }
     if (!reply && !imageUrl) throw new Error("Sunucudan boş yanıt geldi. Tekrar deneyebilirsin.");
     if (imageUrl && !isSafeGeneratedImageUrl(imageUrl)) {
       throw new Error("Sunucudan güvenli olmayan bir görsel bağlantısı geldi. Görsel görüntülenmedi.");
@@ -1957,6 +1977,7 @@ function applyAuthenticatedUser(user, source = "observer") {
   render();
 
   if (user && changed) {
+    window.setTimeout(resumePendingImageGeneration, 0);
     const label = user.displayName || user.email || "MynAssistant kullanıcısı";
     showToast("Hoş geldin, " + label + ". Hesabın bağlandı; cihazların yükleniyor.");
   }
@@ -2111,7 +2132,6 @@ document.addEventListener("click", async event => {
       document.querySelector(".toolbar-history")?.focus({preventScroll:true});
     }
     else if (action === "switch-assistant-session") { switchAssistantSession(button.dataset.id); }
-    else if (action === "run-pending-image") { await sendAssistantMessage("hazırla"); }
     else if (action === "select-weather-location") {
       const option = String(button.dataset.option || "");
       if (/^[1-6]$/.test(option)) await sendAssistantMessage(option);
