@@ -523,9 +523,9 @@ function renderAssistantConversation() {
     const imageMarkup = imageUrl
       ? '<div class="assistant-generated-image-result">' +
           '<figure class="assistant-generated-image">' +
-            '<a href="' + esc(imageUrl) + '" target="_blank" rel="noopener noreferrer" aria-label="Görseli tam boyutlu aç">' +
+            '<button type="button" class="assistant-generated-image-open" data-action="open-generated-image" data-image-url="' + esc(imageUrl) + '" data-image-alt="' + esc(imageAlt) + '" aria-label="Görseli büyüt" aria-haspopup="dialog">' +
               '<img src="' + esc(imageUrl) + '" alt="' + esc(imageAlt) + '" loading="eager" fetchpriority="high" decoding="async">' +
-            '</a>' +
+            '</button>' +
           '</figure>' +
           (downloadUrl ? '<a class="assistant-image-download" href="' + esc(downloadUrl) + '" download="mynassistant-generated-image.' + downloadExtension + '" aria-label="Görseli indir">' +
             '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg>' +
@@ -2185,13 +2185,126 @@ async function startApp() {
 let auth;
 let db;
 
+let generatedImageLightboxDialog = null;
+let generatedImageLightboxReturnFocus = null;
+
+function closeGeneratedImageLightbox() {
+  if (generatedImageLightboxDialog?.open) generatedImageLightboxDialog.close();
+}
+
+function ensureGeneratedImageLightbox() {
+  if (generatedImageLightboxDialog?.isConnected) return generatedImageLightboxDialog;
+
+  const dialog = document.createElement("dialog");
+  dialog.id = "generated-image-lightbox";
+  dialog.className = "generated-image-lightbox";
+  dialog.setAttribute("aria-labelledby", "generated-image-lightbox-title");
+
+  const frame = document.createElement("section");
+  frame.className = "generated-image-lightbox__frame";
+
+  const header = document.createElement("header");
+  header.className = "generated-image-lightbox__header";
+
+  const title = document.createElement("h2");
+  title.id = "generated-image-lightbox-title";
+  title.textContent = "Görsel önizlemesi";
+
+  const controls = document.createElement("div");
+  controls.className = "generated-image-lightbox__controls";
+
+  const download = document.createElement("a");
+  download.className = "generated-image-lightbox__button";
+  download.setAttribute("aria-label", "Görseli indir");
+  download.setAttribute("title", "Görseli indir");
+  download.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg>';
+
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "generated-image-lightbox__button";
+  close.setAttribute("aria-label", "Görsel penceresini kapat");
+  close.setAttribute("title", "Kapat");
+  close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+  close.addEventListener("click", closeGeneratedImageLightbox);
+
+  controls.append(download, close);
+  header.append(title, controls);
+
+  const stage = document.createElement("div");
+  stage.className = "generated-image-lightbox__stage";
+
+  const image = document.createElement("img");
+  image.className = "generated-image-lightbox__image";
+  image.alt = "";
+  image.decoding = "async";
+  image.draggable = false;
+  stage.append(image);
+
+  frame.append(header, stage);
+  dialog.append(frame);
+
+  // Clicking the native dialog backdrop closes it; clicks inside the frame do not.
+  dialog.addEventListener("click", event => {
+    if (event.target === dialog) closeGeneratedImageLightbox();
+  });
+  dialog.addEventListener("close", () => {
+    document.body.classList.remove("has-generated-image-lightbox");
+    const returnFocus = generatedImageLightboxReturnFocus;
+    generatedImageLightboxReturnFocus = null;
+    if (returnFocus?.isConnected) returnFocus.focus({preventScroll:true});
+  });
+
+  document.body.append(dialog);
+  generatedImageLightboxDialog = dialog;
+  return dialog;
+}
+
+function openGeneratedImageLightbox(imageUrl, imageAlt, trigger) {
+  if (!isSafeGeneratedImageUrl(imageUrl)) {
+    showToast("Güvenli olmayan görsel bağlantısı açılmadı.");
+    return;
+  }
+
+  const dialog = ensureGeneratedImageLightbox();
+  const image = dialog.querySelector(".generated-image-lightbox__image");
+  const download = dialog.querySelector(".generated-image-lightbox__controls a");
+  const close = dialog.querySelector(".generated-image-lightbox__controls button");
+  const downloadUrl = getGeneratedImageDownloadUrl(imageUrl);
+
+  image.alt = typeof imageAlt === "string" && imageAlt.trim()
+    ? imageAlt.trim().slice(0, 500)
+    : "MynAssistant tarafından oluşturulan görsel";
+  image.src = imageUrl;
+
+  if (downloadUrl) {
+    const extension = new URL(imageUrl).pathname.toLowerCase().endsWith(".png") ? "png" : "jpg";
+    download.href = downloadUrl;
+    download.download = "mynassistant-generated-image." + extension;
+    download.hidden = false;
+  } else {
+    download.removeAttribute("href");
+    download.removeAttribute("download");
+    download.hidden = true;
+  }
+
+  if (!dialog.open) {
+    generatedImageLightboxReturnFocus = trigger instanceof HTMLElement ? trigger : document.activeElement;
+    dialog.showModal();
+    document.body.classList.add("has-generated-image-lightbox");
+  }
+  close?.focus({preventScroll:true});
+}
+
 document.addEventListener("click", async event => {
   if (event.target.closest(".target-modal") && !event.target.closest(".target-modal [data-action], .target-modal [data-target], .target-modal [data-page]")) return;
   const button = event.target.closest("[data-page],[data-action],[data-tab],[data-command],[data-target]");
   if (!button || button.disabled) return;
   const page = button.dataset.page, action = button.dataset.action, tab = button.dataset.tab;
   try {
-    if (page) {
+    if (action === "open-generated-image") {
+      event.preventDefault();
+      openGeneratedImageLightbox(button.dataset.imageUrl || "", button.dataset.imageAlt || "", button);
+    } else if (page) {
       if (page === "auth" && !state.user) state.authMode="login";
       navigate(page);
     } else if (tab) { if (tab !== "Agent") stopDesktopQrScan(); state.settingsTab=tab; render(); }
@@ -2315,6 +2428,10 @@ document.addEventListener("click", async event => {
 });
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
+  if (generatedImageLightboxDialog?.open) {
+    closeGeneratedImageLightbox();
+    return;
+  }
   if (state.historyDrawerOpen) {
     state.historyDrawerOpen = false;
     render();
