@@ -520,7 +520,7 @@ function renderAssistantConversation() {
     const imageMarkup = imageUrl
       ? '<figure class="assistant-generated-image">' +
           '<a href="' + esc(imageUrl) + '" target="_blank" rel="noopener noreferrer" aria-label="Görseli tam boyutlu aç">' +
-            '<img src="' + esc(imageUrl) + '" alt="' + esc(imageAlt) + '" loading="lazy" decoding="async">' +
+            '<img src="' + esc(imageUrl) + '" alt="' + esc(imageAlt) + '" loading="eager" fetchpriority="high" decoding="async">' +
           '</a>' +
           '<figcaption><span>Oluşturulan görsel</span><a href="' + esc(imageUrl) + '" target="_blank" rel="noopener noreferrer">Tam boyutlu aç ↗</a></figcaption>' +
         '</figure>'
@@ -1656,6 +1656,39 @@ function startAssistantProgress(isImageRequest) {
   }
 }
 
+async function preloadGeneratedImage(imageUrl, timeoutMs = 60_000) {
+  await new Promise((resolve, reject) => {
+    const image = new Image();
+    let settled = false;
+    const timeoutId = window.setTimeout(() => {
+      finish(new Error("Görsel bağlantısı alındı ancak dosya 60 saniye içinde yüklenemedi. Cloudinary görsel erişimini kontrol et."));
+    }, timeoutMs);
+
+    function finish(error) {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutId);
+      image.onload = null;
+      image.onerror = null;
+      if (error) {
+        image.src = "";
+        reject(error);
+      } else {
+        resolve();
+      }
+    }
+
+    image.onload = () => {
+      if (image.naturalWidth > 0 && image.naturalHeight > 0) finish();
+      else finish(new Error("Görsel dosyası yüklendi ancak geçerli bir resim olarak çözümlenemedi."));
+    };
+    image.onerror = () => finish(new Error("Görsel sunucusu bağlantı döndürdü ancak resim dosyası indirilemedi. Cloudinary URL'sini ve erişim izinlerini kontrol et."));
+    image.decoding = "async";
+    image.src = imageUrl;
+    if (image.complete && image.naturalWidth > 0) finish();
+  });
+}
+
 async function sendAssistantMessage(raw) {
   const content = String(raw || "").trim();
   if (!content) { showToast("Önce bir soru yaz."); return; }
@@ -1724,13 +1757,15 @@ async function sendAssistantMessage(raw) {
     if (isImageActionMessage(reply) && !imageUrl) {
       throw new Error("Görsel üretim komutu alındı ancak sunucu görsel sonucunu döndürmedi. Render üzerindeki MynAssistant Server dağıtımını kontrol et.");
     }
+    if (imageUrl && imageGenerationExpected) {
+      setAssistantProgress(Math.max(90, state.assistantProgressPercent), "Görsel dosyası indiriliyor…");
+      await preloadGeneratedImage(imageUrl);
+      setAssistantProgress(100, "Görsel hazır!");
+      await new Promise(resolve => setTimeout(resolve, 450));
+    }
     if (!reply && !imageUrl) throw new Error("Sunucudan boş yanıt geldi. Tekrar deneyebilirsin.");
     if (imageUrl && !isSafeGeneratedImageUrl(imageUrl)) {
       throw new Error("Sunucudan güvenli olmayan bir görsel bağlantısı geldi. Görsel görüntülenmedi.");
-    }
-    if (imageUrl && imageGenerationExpected) {
-      setAssistantProgress(100, "Görsel hazır!");
-      await new Promise(resolve => setTimeout(resolve, 500));
     }
     const assistantMessage = {role:"assistant",content:reply};
     if (imageUrl) {
