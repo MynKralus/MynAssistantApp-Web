@@ -93,6 +93,10 @@ jobs:
           test -s weather-card.mjs
           test -s location-preferences.mjs
           test -s assistant-image.mjs
+          grep -q 'dialog.showModal()' app.js
+          grep -q 'open-generated-image' app.js
+          grep -q 'generated-image-lightbox__stage' styles.css
+          grep -q 'generated-image-lightbox::backdrop' styles.css
           test -s firebase-config.js
           test -s mynassistant-logo.webp
           test -s mynassistant-icon-192.png
