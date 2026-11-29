@@ -19,6 +19,7 @@ import {
 } from "./location-preferences.mjs";
 import {
   isSafeGeneratedImageUrl,
+  getGeneratedImageDownloadUrl,
   isImageActionMessage,
   getLegacyImageRecoveryPrompt,
   shouldShowImageGenerationWait
@@ -517,13 +518,19 @@ function renderAssistantConversation() {
     const imageAlt = typeof message.imageAlt === "string" && message.imageAlt.trim()
       ? message.imageAlt.slice(0,500)
       : "MynAssistant tarafından oluşturulan görsel";
+    const downloadUrl = imageUrl ? getGeneratedImageDownloadUrl(imageUrl) : "";
+    const downloadExtension = imageUrl && /\\.png(?:$|[?#])/i.test(imageUrl) ? "png" : "jpg";
     const imageMarkup = imageUrl
-      ? '<figure class="assistant-generated-image">' +
-          '<a href="' + esc(imageUrl) + '" target="_blank" rel="noopener noreferrer" aria-label="Görseli tam boyutlu aç">' +
-            '<img src="' + esc(imageUrl) + '" alt="' + esc(imageAlt) + '" loading="eager" fetchpriority="high" decoding="async">' +
-          '</a>' +
-          '<figcaption><span>Oluşturulan görsel</span><a href="' + esc(imageUrl) + '" target="_blank" rel="noopener noreferrer">Tam boyutlu aç ↗</a></figcaption>' +
-        '</figure>'
+      ? '<div class="assistant-generated-image-result">' +
+          '<figure class="assistant-generated-image">' +
+            '<a href="' + esc(imageUrl) + '" target="_blank" rel="noopener noreferrer" aria-label="Görseli tam boyutlu aç">' +
+              '<img src="' + esc(imageUrl) + '" alt="' + esc(imageAlt) + '" loading="eager" fetchpriority="high" decoding="async">' +
+            '</a>' +
+          '</figure>' +
+          (downloadUrl ? '<a class="assistant-image-download" href="' + esc(downloadUrl) + '" download="mynassistant-generated-image.' + downloadExtension + '" aria-label="Görseli indir" title="Görseli indir">' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg>' +
+            '<span class="sr-only">Görseli indir</span></a>' : '') +
+        '</div>'
       : "";
     const textMarkup = message.content ? '<p>' + esc(message.content) + '</p>' : "";
     let messageBody = weatherCard || textMarkup + imageMarkup;
