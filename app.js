@@ -2203,47 +2203,45 @@ function ensureGeneratedImageLightbox() {
   const frame = document.createElement("section");
   frame.className = "generated-image-lightbox__frame";
 
-  const header = document.createElement("header");
-  header.className = "generated-image-lightbox__header";
-
-  const title = document.createElement("h2");
-  title.id = "generated-image-lightbox-title";
-  title.textContent = "Görsel önizlemesi";
-
-  const controls = document.createElement("div");
-  controls.className = "generated-image-lightbox__controls";
-
-  const download = document.createElement("a");
-  download.className = "generated-image-lightbox__button";
-  download.setAttribute("aria-label", "Görseli indir");
-  download.setAttribute("title", "Görseli indir");
-  download.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg>';
-
-  const close = document.createElement("button");
-  close.type = "button";
-  close.className = "generated-image-lightbox__button";
-  close.setAttribute("aria-label", "Görsel penceresini kapat");
-  close.setAttribute("title", "Kapat");
-  close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg>';
-  close.addEventListener("click", closeGeneratedImageLightbox);
-
-  controls.append(download, close);
-  header.append(title, controls);
-
   const stage = document.createElement("div");
   stage.className = "generated-image-lightbox__stage";
+
+  // The overlay controls are anchored to the displayed image itself, not
+  // the larger dark preview area around a portrait or landscape image.
+  const canvas = document.createElement("div");
+  canvas.className = "generated-image-lightbox__canvas";
 
   const image = document.createElement("img");
   image.className = "generated-image-lightbox__image";
   image.alt = "";
   image.decoding = "async";
   image.draggable = false;
-  stage.append(image);
 
-  frame.append(header, stage);
+  const title = document.createElement("h2");
+  title.id = "generated-image-lightbox-title";
+  title.className = "generated-image-lightbox__title";
+  title.textContent = "Görsel önizlemesi";
+
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "generated-image-lightbox__button generated-image-lightbox__close";
+  close.setAttribute("aria-label", "Görsel penceresini kapat");
+  close.setAttribute("title", "Kapat");
+  close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+  close.addEventListener("click", closeGeneratedImageLightbox);
+
+  const download = document.createElement("a");
+  download.className = "generated-image-lightbox__button generated-image-lightbox__download";
+  download.setAttribute("aria-label", "Görseli indir");
+  download.setAttribute("title", "Görseli indir");
+  download.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg>';
+
+  canvas.append(image, title, close, download);
+  stage.append(canvas);
+  frame.append(stage);
   dialog.append(frame);
 
-  // Clicking the native dialog backdrop closes it; clicks inside the frame do not.
+  // Clicking the native dialog backdrop closes it; clicks inside the image do not.
   dialog.addEventListener("click", event => {
     if (event.target === dialog) closeGeneratedImageLightbox();
   });
@@ -2267,8 +2265,8 @@ function openGeneratedImageLightbox(imageUrl, imageAlt, trigger) {
 
   const dialog = ensureGeneratedImageLightbox();
   const image = dialog.querySelector(".generated-image-lightbox__image");
-  const download = dialog.querySelector(".generated-image-lightbox__controls a");
-  const close = dialog.querySelector(".generated-image-lightbox__controls button");
+  const download = dialog.querySelector(".generated-image-lightbox__download");
+  const close = dialog.querySelector(".generated-image-lightbox__close");
   const downloadUrl = getGeneratedImageDownloadUrl(imageUrl);
 
   image.alt = typeof imageAlt === "string" && imageAlt.trim()
