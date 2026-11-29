@@ -1027,7 +1027,7 @@ function renderSettings() {
   const tabDescriptions = {
     "Genel": "Görünüm ve uygulama tercihleri",
     "Agent": "Windows bağlantı durumu",
-    "Ajanlar": "Claude ana beyin ve uzman ajanların envanteri",
+    "Ajanlar": "Cloudflare ana beyin ve 11 uzman ajan",
     "Hesap": "Hesap ve cihaz eşleştirme",
     "İzinler": "Tarayıcı izinleri ve destek",
     "Eklentiler": "Web özellikleri ve entegrasyonlar",
@@ -1113,7 +1113,8 @@ function renderSettings() {
       "oauth-required": "Google OAuth gerekli",
       "credential-required": "Render anahtarı gerekli",
       "credential-present-integration-pending": "Anahtar var · entegrasyon bekliyor",
-      "integration-pending": "Entegrasyon bekliyor"
+      "integration-pending": "Entegrasyon bekliyor",
+      "planned": "Planlanacak"
     })[status] || "Durum doğrulanmadı";
     const statusClass = status => ["ready", "existing-protocol"].includes(status) ? "success" : "warning";
     body = `
@@ -1126,10 +1127,10 @@ function renderSettings() {
           <span class="pill ${serverBrain?.configured ? "success" : "warning"}">${serverBrain ? (serverBrain.configured ? "Render bağlantısı hazır" : "Render anahtarı gerekli") : "Sunucu durumu bekleniyor"}</span>
         </div>
         <div class="settings-status-panel">
-          <strong>${esc(serverBrain?.model || "Claude Sonnet 5.5")}</strong>
-          <span>${serverBrain?.configured ? "Claude Render sunucusunda yapılandırılmış. Sohbet istekleri ana beyin olarak Claude'a yönlendirilir." : "Claude ana beyin olarak seçildi. ANTHROPIC_API_KEY ve ANTHROPIC_MODEL yalnızca Render Environment üzerinden okunur. Anahtar yoksa mevcut Cloudflare sohbet sağlayıcısı yedek olarak korunur."}</span>
+          <strong>${esc(serverBrain?.model || "@cf/google/gemma-4-26b-a4b-it")}</strong>
+          <span>${serverBrain?.configured ? "Cloudflare Workers AI Render sunucusunda yapılandırılmış; mevcut sohbet akışı bu sağlayıcı üzerinden devam eder." : "Cloudflare Workers AI ana beyin olarak seçildi. AI_API_URL, AI_API_KEY ve AI_MODEL yalnızca Render Environment üzerinden okunur."}</span>
         </div>
-        ${serverBrain?.fallbackConfigured ? '<p class="settings-note">Yedek sağlayıcı: ' + esc(serverBrain.fallback || "Cloudflare Workers AI") + '</p>' : ""}
+        
       </section>
       <section class="settings-card">
         <div class="settings-card-heading">
