@@ -1080,7 +1080,6 @@ function renderSettings() {
         </div>
         <div class="agent-directory-grid">
           ${AGENT_DIRECTORY.map(agent => {
-            const established = agent.status !== "backend-required";
             const statusClass = agent.status === "backend-required" ? "warning" : "success";
             return '<article class="agent-directory-card">' +
               '<div class="agent-directory-card-top"><div><span class="agent-directory-category">' + esc(agent.category) + '</span><h4>' + esc(agent.name) + '</h4></div>' +
