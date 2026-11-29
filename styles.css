@@ -2086,3 +2086,105 @@ body.light-theme .weather-location-choice:hover:not(:disabled) {
     flex-direction: column;
   }
 }
+
+
+/* Region-ranked, keyboard-accessible location choices in weather conversations */
+.weather-location-choice-list {
+  display: grid;
+  width: min(100%, 620px);
+  gap: 8px;
+  margin: 11px 0 8px;
+}
+.weather-location-choice {
+  width: 100%;
+  min-height: 48px;
+  display: grid;
+  grid-template-columns: 29px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--panel-2) 86%, var(--accent) 14%);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .16s ease, background .16s ease, transform .16s ease;
+}
+.weather-location-choice:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  background: color-mix(in srgb, var(--panel-3) 78%, var(--accent) 22%);
+  transform: translateY(-1px);
+}
+.weather-location-choice:disabled {
+  cursor: default;
+  opacity: .58;
+}
+.weather-location-choice-number {
+  display: grid;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  border-radius: 9px;
+  background: rgba(139,156,255,.15);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.weather-location-choice-label {
+  min-width: 0;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.weather-location-choice-hint {
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 750;
+}
+.weather-location-choice-intro,
+.weather-location-choice-outro {
+  white-space: pre-wrap;
+}
+.weather-location-choice-outro {
+  margin-top: 8px !important;
+  color: var(--muted) !important;
+  font-size: 11px !important;
+}
+body.light-theme .weather-location-choice {
+  background: #f1f3ff;
+  border-color: rgba(75,94,180,.16);
+}
+body.light-theme .weather-location-choice:hover:not(:disabled) {
+  background: #e8ecff;
+  border-color: rgba(75,94,180,.34);
+}
+.settings-region-card .settings-option {
+  align-items: flex-start;
+}
+.settings-region-field {
+  margin-top: 14px;
+}
+.settings-region-field .select {
+  max-width: 100%;
+}
+.settings-region-field .settings-note {
+  margin-top: 7px !important;
+}
+@media (max-width: 600px) {
+  .weather-location-choice {
+    min-height: 50px;
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 9px;
+  }
+  .weather-location-choice-hint {
+    display: none;
+  }
+  .settings-region-card .settings-option {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
