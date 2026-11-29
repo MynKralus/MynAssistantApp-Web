@@ -24,14 +24,25 @@ export function shouldShowImageGenerationWait(value, history = []) {
     IMAGE_TOOL_ACTION.test(message.content)
   );
 
-  if (hasPendingImageAction && IMAGE_FOLLOW_UP.test(text)) return true;
-
   const lastUserRequest = [...recent].reverse().find(message =>
     message?.role === "user" &&
     typeof message.content === "string" &&
     isExplicitImageRequest(message.content)
   );
-  return Boolean(lastUserRequest && IMAGE_FOLLOW_UP.test(text));
+  const hasGenerationAcknowledgement = recent.some(message =>
+    message?.role === "assistant" &&
+    typeof message.content === "string" &&
+    /görsel|resim|image/i.test(message.content) &&
+    /üret\\w*|oluştur\\w*|hazırlan\\w*|çiz\\w*|işlen\\w*|komut.{0,30}gönder|arka\\s+planda/i.test(message.content)
+  );
+  return Boolean(
+    IMAGE_FOLLOW_UP.test(text) &&
+    (lastUserRequest || ((hasPendingImageAction || hasGenerationAcknowledgement) &&
+      [...recent].reverse().some(message =>
+        message?.role === "user" && typeof message.content === "string" &&
+        isExplicitImageRequest(message.content)
+      )))
+  );
 }
 
 export function isSafeGeneratedImageUrl(value) {
