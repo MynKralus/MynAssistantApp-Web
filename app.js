@@ -11,6 +11,12 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 import { renderWeatherCard } from "./weather-card.mjs";
+import {
+  REGION_PREFERENCES,
+  getDefaultRegionPreference,
+  normalizeRegionPreference,
+  parseWeatherLocationChoices
+} from "./location-preferences.mjs";
 
 const APP_VERSION = "0.3.0-web";
 const MAX_TRANSFER_BYTES = 500_000;
@@ -237,6 +243,9 @@ const state = {
   profilePhotoBusy: false, remoteTouchpadEnabled: storageGet("myn-remote-touchpad", "true") !== "false",
   remoteKeyboardEnabled: storageGet("myn-remote-keyboard", "true") !== "false",
   theme: storageGet("myn-theme", "dark"), drawerOpen: false, historyDrawerOpen: false,
+  preferredRegion: normalizeRegionPreference(
+    storageGet("myn-preferred-region", getDefaultRegionPreference())
+  ),
   devices: [], devicesLoading: false, devicesError: "",
   profile: null, profileBusy: false, profileMessage: "",
   selectedDeviceId: storageGet("myn-selected-device", ""),
@@ -418,10 +427,10 @@ function renderHeader() {
   return [
     '<header class="topbar myn-toolbar">',
     '<button class="icon-button toolbar-menu" data-action="drawer-open" aria-label="Menüyü aç">' + icon("menu") + '</button>',
+    '<button class="icon-button toolbar-history" data-action="history-drawer-toggle" aria-controls="history-drawer" aria-expanded="' + (state.historyDrawerOpen ? 'true' : 'false') + '" aria-label="MynAssistant sohbet panelini aç">' + icon("panel") + '</button>',
     '<div class="topbar-spacer"></div>',
     '<button class="toolbar-remote" data-page="remote" aria-label="PC Kumandası">' + icon("remote") + '</button>',
     '<span class="header-online-dot ' + (online ? 'online' : '') + '" title="' + online + ' çevrimiçi Windows cihazı"></span>',
-    '<button class="icon-button toolbar-history" data-action="history-drawer-toggle" aria-controls="history-drawer" aria-expanded="' + (state.historyDrawerOpen ? 'true' : 'false') + '" aria-label="MynAssistant panelini aç">' + icon("panel") + '</button>',
     '<button class="theme-pill" data-action="toggle-theme" aria-label="Temayı değiştir">' + icon(state.theme === "dark" ? "sun" : "moon") + '<span>' + (state.theme === "dark" ? 'Açık' : 'Koyu') + '</span></button>',
     '</header>'
   ].join("");
@@ -458,11 +467,37 @@ function renderDeviceCard(device, showActions = true) {
 
 function renderAssistantConversation() {
   if (state.composerMode !== "chat") return "";
-  const messages = state.assistantMessages.map(message => {
+  const messages = state.assistantMessages.map((message, messageIndex) => {
     const role = message.role === "user" ? "user" : "assistant";
     const label = role === "user" ? "Sen" : "MynAssistant";
     const weatherCard = role === "assistant" ? renderWeatherCard(message.content) : null;
-    const messageBody = weatherCard || '<p>' + esc(message.content) + '</p>';
+    const locationChoices = role === "assistant"
+      ? parseWeatherLocationChoices(message.content)
+      : null;
+    let messageBody = weatherCard || '<p>' + esc(message.content) + '</p>';
+
+    if (!weatherCard && locationChoices) {
+      const alreadyAnswered = state.assistantMessages
+        .slice(messageIndex + 1)
+        .some(later => later.role === "user" &&
+          locationChoices.options.some(option => later.content.trim() === String(option.number)));
+      const choiceButtons = locationChoices.options.map(option =>
+        '<button type="button" class="weather-location-choice" data-action="select-weather-location" data-option="' +
+          option.number + '" ' + (state.assistantBusy || alreadyAnswered ? 'disabled' : '') + '>' +
+          '<span class="weather-location-choice-number">' + option.number + '</span>' +
+          '<span class="weather-location-choice-label">' + esc(option.label) + '</span>' +
+          '<span class="weather-location-choice-hint">Seç</span>' +
+        '</button>'
+      ).join("");
+
+      messageBody =
+        (locationChoices.intro ? '<p class="weather-location-choice-intro">' + esc(locationChoices.intro) + '</p>' : '') +
+        '<div class="weather-location-choice-list" role="group" aria-label="Konum seçenekleri">' +
+          choiceButtons +
+        '</div>' +
+        (locationChoices.outro ? '<p class="weather-location-choice-outro">' + esc(locationChoices.outro) + '</p>' : '');
+    }
+
     return '<article class="assistant-message assistant-message--' + role + '"><span class="assistant-message-label">' + label + '</span>' + messageBody + '</article>';
   }).join("");
   const emptyState = state.assistantMessages.length
@@ -889,6 +924,23 @@ function renderSettings() {
             <span>Tema tercihi yalnızca bu tarayıcıda saklanır.</span>
           </div>
           <button class="button secondary small-button" type="button" data-action="toggle-theme">${icon(state.theme==="dark"?"sun":"moon")} ${state.theme==="dark"?"Açık tema":"Koyu tema"}</button>
+        </div>
+      </section>
+      <section class="settings-card settings-region-card">
+        <div class="settings-option">
+          <div class="settings-option-copy">
+            <strong>Bölge önceliği</strong>
+            <span>Aynı isimli şehir ve ilçeler bulunduğunda seçtiğin bölgedeki eşleşmeler önce listelenir. Türkçe tarayıcılarda varsayılan Türkiye'dir.</span>
+          </div>
+          <span class="pill">${esc(REGION_PREFERENCES.find(item => item.value === state.preferredRegion)?.label || "Dünya geneli")}</span>
+        </div>
+        <div class="field settings-region-field">
+          <label for="preferred-region-select">Öncelikli bölge</label>
+          <select class="select" id="preferred-region-select" aria-describedby="preferred-region-help">
+            ${REGION_PREFERENCES.map(item => '<option value="' + esc(item.value) + '" ' +
+              (item.value === state.preferredRegion ? 'selected' : '') + '>' + esc(item.label) + '</option>').join("")}
+          </select>
+          <p class="settings-note" id="preferred-region-help">Bu tercih yalnızca konum seçeneklerinin sıralamasını etkiler; birden fazla eşleşme varsa seçim yine sana bırakılır.</p>
         </div>
       </section>
       <section class="settings-card">
@@ -1535,7 +1587,11 @@ async function sendAssistantMessage(raw) {
       method:"POST",
       signal:controller.signal,
       headers:{Accept:"application/json","Content-Type":"application/json",Authorization:"Bearer "+token},
-      body:JSON.stringify({messages,...locationForWeather})
+      body:JSON.stringify({
+        messages,
+        preferredRegion:state.preferredRegion,
+        ...locationForWeather
+      })
     });
     if (state.user?.uid !== requestUid) return;
     const body = await response.json().catch(() => ({}));
@@ -1983,6 +2039,10 @@ document.addEventListener("click", async event => {
       document.querySelector(".toolbar-history")?.focus({preventScroll:true});
     }
     else if (action === "switch-assistant-session") { switchAssistantSession(button.dataset.id); }
+    else if (action === "select-weather-location") {
+      const option = String(button.dataset.option || "");
+      if (/^[1-6]$/.test(option)) await sendAssistantMessage(option);
+    }
     else if (action === "weather-location-toggle") { toggleWeatherLocation(); }
     else if (action === "account-list-toggle") { state.accountListExpanded=!state.accountListExpanded; render(); }
     else if (action === "choose-profile-photo") { document.getElementById("profile-photo-input")?.click(); }
@@ -2118,6 +2178,11 @@ document.addEventListener("change", async event => {
     state.filesDeviceId=el.value; state.fileListing=null; render();
   } else if (el.id==="command-target") {
     state.commandTargetId=el.value;
+  } else if (el.id==="preferred-region-select") {
+    state.preferredRegion=normalizeRegionPreference(el.value);
+    storageSet("myn-preferred-region", state.preferredRegion);
+    showToast("Konum bölgesi tercihi kaydedildi.");
+    render();
   } else if (el.id==="profile-photo-input") {
     const file=el.files?.[0]; if (!file) return;
     await uploadProfilePhoto(file); el.value="";
