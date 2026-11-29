@@ -1639,16 +1639,19 @@ function setAssistantProgress(percent, label) {
 function startAssistantProgress(isImageRequest) {
   clearInterval(state.assistantProgressTimer);
   state.assistantProgressImage = Boolean(isImageRequest);
-  state.assistantProgressPercent = isImageRequest ? 20 : 0;
+  // Every new generation starts visibly at zero; 100% is reserved for a real image URL.
+  state.assistantProgressPercent = 0;
   state.assistantBusyLabel = isImageRequest
-    ? "Görsel isteği hazırlanıyor…"
+    ? "Görsel isteği gönderiliyor…"
     : "MynAssistant düşünüyor…";
   if (isImageRequest) {
     state.assistantProgressTimer = setInterval(() => {
       if (!state.assistantBusy || state.assistantProgressPercent >= 90) return;
-      const next = Math.min(90, state.assistantProgressPercent + 5);
-      setAssistantProgress(next, next < 50 ? "İstek sunucuya iletiliyor…" :
-        next < 80 ? "Görsel hazırlanıyor…" : "Görsel işleniyor…");
+      const current = state.assistantProgressPercent;
+      const next = current === 0 ? 20 : current === 20 ? 50 : Math.min(90, current + 5);
+      setAssistantProgress(next, next < 20 ? "Görsel isteği hazırlanıyor…" :
+        next < 50 ? "İstek sunucuya iletiliyor…" :
+        next < 80 ? "Görsel oluşturuluyor…" : "Görsel işleniyor…");
     }, 1800);
   }
 }
@@ -1701,7 +1704,6 @@ async function sendAssistantMessage(raw) {
         ...locationForWeather
       })
     });
-    if (imageGenerationExpected) setAssistantProgress(50, "Görsel sunucuda oluşturuluyor…");
     const response = await responsePromise;
     if (state.user?.uid !== requestUid) return;
     const body = await response.json().catch(() => ({}));
@@ -1715,6 +1717,10 @@ async function sendAssistantMessage(raw) {
     const imageUrl = typeof body.imageUrl === "string" && body.imageUrl
       ? body.imageUrl
       : "";
+    if (imageGenerationExpected && !imageUrl) {
+      throw new Error(body.detail || body.message ||
+        "Görsel üretim isteği sunucuya ulaştı ancak gerçek görsel bağlantısı dönmedi. Görsel hazır sayılmadı; sunucu üretim akışı kontrol edilmeli.");
+    }
     if (isImageActionMessage(reply) && !imageUrl) {
       throw new Error("Görsel üretim komutu alındı ancak sunucu görsel sonucunu döndürmedi. Render üzerindeki MynAssistant Server dağıtımını kontrol et.");
     }
