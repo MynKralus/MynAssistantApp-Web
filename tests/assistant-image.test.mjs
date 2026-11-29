@@ -9,7 +9,7 @@ import {
 test("detects direct Turkish and English image creation requests", () => {
   assert.equal(isExplicitImageRequest("Bana bir anime görseli oluştur."), true);
   assert.equal(isExplicitImageRequest("High School DxD için bir illustration generate"), true);
-  assert.equal(isExplicitImageRequest("Draw a blue phoenix image."), false);
+  assert.equal(isExplicitImageRequest("Draw a blue phoenix image."), true);
   assert.equal(isExplicitImageRequest("Hava durumu nasıl?"), false);
 });
 
