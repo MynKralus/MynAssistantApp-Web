@@ -7,10 +7,10 @@ const EXPECTED_AGENT_IDS = [
   "finance", "news", "sports", "windows", "android"
 ];
 
-test("Claude is the declared main brain and credentials remain server-only", () => {
-  assert.equal(MAIN_BRAIN.id, "claude");
-  assert.equal(MAIN_BRAIN.vendor, "Anthropic");
-  assert.deepEqual(MAIN_BRAIN.requiredServerEnvironment, ["ANTHROPIC_API_KEY", "ANTHROPIC_MODEL"]);
+test("Cloudflare Workers AI is the declared main brain and credentials remain server-only", () => {
+  assert.equal(MAIN_BRAIN.id, "cloudflare");
+  assert.equal(MAIN_BRAIN.vendor, "Cloudflare");
+  assert.deepEqual(MAIN_BRAIN.requiredServerEnvironment, ["AI_API_URL", "AI_API_KEY", "AI_MODEL"]);
 });
 
 test("the registry contains exactly the eleven user-selected agents in order", () => {
@@ -28,6 +28,7 @@ test("each selected agent has a provider and a usable description", () => {
 
 test("agent lookup is stable and unknown IDs return null", () => {
   assert.equal(getAgentById("windows")?.name, "Windows Agent");
+  assert.equal(getAgentById("weather")?.provider, "WeatherAPI");
   assert.equal(getAgentById("gmail")?.provider, "Gmail API");
   assert.equal(getAgentById("not-a-real-agent"), null);
 });
