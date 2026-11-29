@@ -2230,13 +2230,25 @@ function ensureGeneratedImageLightbox() {
   close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M18 6 6 18"/></svg>';
   close.addEventListener("click", closeGeneratedImageLightbox);
 
+  const share = document.createElement("button");
+  share.type = "button";
+  share.className = "generated-image-lightbox__button generated-image-lightbox__share";
+  share.setAttribute("aria-label", "Görseli paylaş");
+  share.setAttribute("title", "Görseli paylaş");
+  share.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.1M8.7 13.3l6.6 4.1"/></svg>';
+
   const download = document.createElement("a");
   download.className = "generated-image-lightbox__button generated-image-lightbox__download";
   download.setAttribute("aria-label", "Görseli indir");
   download.setAttribute("title", "Görseli indir");
   download.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 17v3h14v-3"/></svg>';
 
-  canvas.append(image, title, close, download);
+  share.addEventListener("click", () => {
+    const activeImage = dialog.querySelector(".generated-image-lightbox__image");
+    shareGeneratedImage(activeImage?.src || "", activeImage?.alt || "");
+  });
+
+  canvas.append(image, title, close, share, download);
   stage.append(canvas);
   frame.append(stage);
   dialog.append(frame);
@@ -2255,6 +2267,51 @@ function ensureGeneratedImageLightbox() {
   document.body.append(dialog);
   generatedImageLightboxDialog = dialog;
   return dialog;
+}
+
+async function shareGeneratedImage(imageUrl, imageAlt) {
+  if (!isSafeGeneratedImageUrl(imageUrl)) {
+    showToast("Paylaşılacak güvenli bir görsel bağlantısı bulunamadı.");
+    return;
+  }
+
+  const title = "MynAssistant görseli";
+  const text = imageAlt && imageAlt.trim()
+    ? imageAlt.trim().slice(0, 500)
+    : "MynAssistant ile oluşturulan görsel";
+
+  // Call Web Share immediately from the user's click gesture. This avoids
+  // losing transient user activation while attempting to fetch a remote file.
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share({title, text, url: imageUrl});
+      return;
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+      // Continue to clipboard fallback when the native share sheet is unavailable.
+    }
+  }
+
+  try {
+    if (navigator.clipboard?.writeText && window.isSecureContext) {
+      await navigator.clipboard.writeText(imageUrl);
+    } else {
+      const temporaryInput = document.createElement("textarea");
+      temporaryInput.value = imageUrl;
+      temporaryInput.setAttribute("readonly", "");
+      temporaryInput.style.position = "fixed";
+      temporaryInput.style.opacity = "0";
+      temporaryInput.style.pointerEvents = "none";
+      document.body.append(temporaryInput);
+      temporaryInput.select();
+      const copied = document.execCommand("copy");
+      temporaryInput.remove();
+      if (!copied) throw new Error("Clipboard copy was not permitted.");
+    }
+    showToast("Görsel bağlantısı kopyalandı; istediğin yerde paylaşabilirsin.");
+  } catch {
+    showToast("Paylaşım açılamadı. Tarayıcı paylaşım veya pano iznini kontrol et.");
+  }
 }
 
 function openGeneratedImageLightbox(imageUrl, imageAlt, trigger) {
