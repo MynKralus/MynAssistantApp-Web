@@ -3,6 +3,10 @@ const IMAGE_ACTION = /\b(?:oluştur|oluşturur\s+musun|üret|üretebilir\s+misin
 const IMAGE_TOOL_ACTION = /["']action["']\s*:\s*["'](?:dalle\.text2im|image_gen\.text2im|generate_image)["']/i;
 const IMAGE_FOLLOW_UP = /^(?:hazırla|hazır|oluştur|üret|çiz|yap|başla|devam et|evet|tamam|go ahead|do it|make it|generate it)[.!\s]*$/i;
 
+export function isImageActionMessage(value) {
+  return typeof value === "string" && IMAGE_TOOL_ACTION.test(value);
+}
+
 export function isExplicitImageRequest(value) {
   const text = String(value ?? "").trim();
   if (!text || text.length > 4_000) return false;
