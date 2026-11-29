@@ -2,64 +2,87 @@
 
 ## Current deployment boundary
 
-The public web app is a static GitHub Pages client. It must not contain Anthropic,
-search-provider, image-provider, Firebase Admin, or other server credentials.
+The public web app is a static GitHub Pages client. It must not contain Cloudflare API keys,
+WeatherAPI credentials, Google OAuth secrets, Firebase Admin credentials, or other server secrets.
 
-The current chat endpoint remains backward-compatible:
+The existing chat endpoint remains backward-compatible:
 
 - `POST /api/v1/assistant/chat`
 - Firebase ID token in the Authorization bearer header
 - Existing request properties: `messages`, `preferredRegion`, and optional weather location fields
 
-Do not change or remove this route while introducing orchestration.
+The main chat provider remains **Cloudflare Workers AI** using the current Render environment
+configuration: `AI_API_URL`, `AI_API_KEY`, and `AI_MODEL`. Do not replace it with Anthropic or
+another provider without an explicit user decision.
+
+The existing Weather Agent remains connected to **WeatherAPI**. Do not migrate it to Open-Meteo
+or another weather provider without an explicit user decision.
+
+## Selected specialist agents
+
+The selected directory contains exactly these agents:
+
+1. Weather Agent — WeatherAPI
+2. Gmail Agent — Gmail API
+3. Calendar Agent — Google Calendar API
+4. Drive Agent — Google Drive API
+5. Search Agent — Tavily or Bing Search (provider to be chosen)
+6. Maps Agent — Google Maps Platform
+7. Finance Agent — financial data provider (to be chosen)
+8. News Agent — news search API (to be chosen)
+9. Sports Agent — sports data API (to be chosen)
+10. Windows Agent — existing MynAssistant Windows Agent
+11. Android Agent — existing Android connection
+
+A directory entry or a configured provider credential must never be presented as proof that an
+agent can execute work. Each capability status must distinguish existing, planned, OAuth-required,
+and operational integrations.
 
 ## Desired server-side orchestration
 
 The backend should add a separately versioned, authenticated interface:
 
 - `GET /api/v1/agents/capabilities`
-- `POST /api/v1/agents/dispatch`
+- `POST /api/v1/agents/dispatch` (planned; not currently implemented)
 
 The dispatch route must validate the Firebase ID token and resolve the user identity on the server.
-It should accept a bounded message history, region preference, and a requested skill identifier.
-The server must select Claude as the main brain, authorize each specialist tool independently,
-and return the same `reply` / `imageUrl` / `imageAlt` shape currently consumed by the web client,
-with optional agent execution metadata.
+It should accept bounded message history, region preference, and an explicitly selected skill or
+agent identifier. The server uses Cloudflare Workers AI as the reasoning/router model, then invokes
+only the specialist adapter authorized for that task.
 
-Suggested skill identifiers:
+The server must keep the existing chat response shape compatible with the web client:
+`reply`, `imageUrl`, and `imageAlt`, with optional execution metadata. A plain-language response
+must never be treated as proof that an agent or device action succeeded.
 
-- `web-research`
-- `image-generation`
-- `weather`
-- `location`
-- `coding`
-- `android-device`
-- `windows-device`
-- `pc-files`
-- `voice`
+## Credential and consent boundaries
 
-Device agents must continue to use the existing Firebase ownership checks and command allowlists.
-A natural-language response must never be treated as proof that a device command succeeded.
-The backend must return verified execution status for device actions.
+Cloudflare values stay in Render Environment only:
 
-## Claude configuration
+- `AI_API_URL`
+- `AI_API_KEY`
+- `AI_MODEL`
+- `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_EMAIL` only when required by the selected key type
 
-Configure these values in the backend hosting environment only:
+WeatherAPI stays in its existing Render variable:
 
-- `ANTHROPIC_API_KEY` — required secret
-- `ANTHROPIC_MODEL` — model identifier selected for the deployment
+- `WEATHERAPI_API_KEY`
 
-Never commit their values, return them from a health endpoint, or send them to the browser.
+Gmail, Calendar, and Drive require per-user Google OAuth consent and scoped access. A server API
+key alone does not grant access to a user's mailbox, calendar, or Drive files. User refresh tokens
+must be encrypted at rest and scoped to the authenticated Firebase UID.
 
-Other specialist-provider keys are intentionally not guessed here. Choose the provider for each
-new skill, then define its server-side environment variable and least-privilege scope. Existing
-weather, image, Firebase, and Windows integrations must be inspected before replacing providers.
+Search, Maps, Finance, News and Sports provider choices, API quotas and terms must be reviewed
+before credentials are added. Do not add placeholder variables to the production Render Blueprint
+until a provider has been selected.
 
 ## Rollout order
 
-1. Deploy the backend capability endpoint and Claude orchestration behind a feature flag.
-2. Add specialist tool adapters one by one, with timeouts and structured errors.
-3. Verify the capability response and authentication before enabling dispatch in the web client.
-4. Keep the existing chat route as a fallback until end-to-end tests pass.
-5. Keep device mutations behind explicit user intent, ownership validation, and confirmation for
-   destructive or security-sensitive actions.
+1. Keep the existing Cloudflare chat and WeatherAPI weather routes unchanged.
+2. Inspect available skills and candidate GitHub projects; select only dependencies that fit the
+   current .NET 10 architecture and license/security requirements.
+3. Add specialist adapters one at a time behind the existing authenticated server boundary.
+4. Test provider responses, timeouts, retries, malformed JSON, rate limits and missing credentials.
+5. Verify the capability endpoint and authentication before enabling each specialist in the web UI.
+6. Keep the existing chat route and Firebase device protocols as fallbacks until end-to-end checks pass.
+7. Keep device mutations behind explicit intent, owner validation and confirmation for destructive
+   or security-sensitive actions.
