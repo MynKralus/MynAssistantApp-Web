@@ -5,13 +5,14 @@ import { readFileSync } from "node:fs";
 const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
 
-test("lightbox mounts title, close and download controls on the image canvas", () => {
+test("lightbox mounts title, close, share and download controls on the image canvas", () => {
   const start = app.indexOf("function ensureGeneratedImageLightbox()");
   const end = app.indexOf("function openGeneratedImageLightbox(", start);
   assert.ok(start >= 0 && end > start, "lightbox creation functions exist");
   const block = app.slice(start, end);
 
-  assert.match(block, /canvas\.append\(image, title, close, download\)/);
+  assert.match(block, /canvas\.append\(image, title, close, share, download\)/);
+  assert.match(block, /generated-image-lightbox__share/);
   assert.match(block, /generated-image-lightbox__title/);
   assert.match(block, /generated-image-lightbox__close/);
   assert.match(block, /generated-image-lightbox__download/);
@@ -26,9 +27,12 @@ test("title, close and download controls are pinned to the requested image corne
 });
 
 test("dialog hugs the image instead of reserving empty viewport-width side panels", () => {
-  assert.match(css, /\.generated-image-lightbox\s*\{[^}]*width:\s*fit-content;[^}]*max-width:\s*min\(84vw, 900px\);/s);
-  assert.match(css, /\.generated-image-lightbox__frame\s*\{[^}]*width:\s*fit-content;/s);
-  assert.match(css, /\.generated-image-lightbox__stage\s*\{[^}]*width:\s*fit-content;/s);
+  assert.match(css, /\.generated-image-lightbox\[open\]\s*\{[^}]*width:\s*fit-content;[^}]*max-width:\s*min\(84vw, 900px\);/s);
+  const frameStart = css.indexOf(".generated-image-lightbox__frame,");
+  const frameEnd = css.indexOf("}", frameStart);
+  const frame = css.slice(frameStart, frameEnd);
+  assert.match(frame, /width:\s*fit-content;/);
+  assert.match(frame, /max-width:\s*84vw;/);
 });
 
 test("closed dialog is hidden from document flow until opened as a modal", () => {
@@ -73,8 +77,12 @@ test("lightbox removes its black frame and places share beside download at botto
   assert.match(block, /generated-image-lightbox__share/);
   assert.match(block, /shareGeneratedImage\(activeImage\?\.src/);
   assert.match(block, /canvas\.append\(image, title, close, share, download\)/);
-  assert.match(css, /\.generated-image-lightbox\s*\{[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*box-shadow:\s*none;/s);
-  assert.match(css, /\.generated-image-lightbox__stage\s*\{[^}]*padding:\s*0;[^}]*background:\s*transparent;/s);
+  assert.match(css, /\.generated-image-lightbox\[open\]\s*\{[^}]*border:\s*0 !important;[^}]*background:\s*transparent !important;[^}]*box-shadow:\s*none !important;/s);
+  const stageStart = css.indexOf(".generated-image-lightbox__frame,");
+  const stageEnd = css.indexOf("}", stageStart);
+  const stage = css.slice(stageStart, stageEnd);
+  assert.match(stage, /padding:\s*0 !important;/);
+  assert.match(stage, /background:\s*transparent !important;/);
   assert.match(css, /\.generated-image-lightbox__share\s*\{[^}]*right:\s*62px;[^}]*bottom:\s*12px;/s);
   assert.match(css, /\.generated-image-lightbox__download\s*\{[^}]*right:\s*12px;[^}]*bottom:\s*12px;/s);
 });
