@@ -26,7 +26,7 @@ The selected directory contains exactly these agents:
 2. Gmail Agent — Gmail API
 3. Calendar Agent — Google Calendar API
 4. Drive Agent — Google Drive API
-5. Search Agent — Tavily or Bing Search (provider to be chosen)
+5. Search Agent — Tavily (recommended; Bing Search API was retired in August 2025)
 6. Maps Agent — Google Maps Platform
 7. Finance Agent — financial data provider (to be chosen)
 8. News Agent — news search API (to be chosen)
