@@ -17,7 +17,7 @@ export const AGENT_DIRECTORY = Object.freeze([
   Object.freeze({ id: "gmail", name: "Gmail Agent", category: "E-posta", provider: "Gmail API", description: "Kullanıcı izniyle e-posta arama, okuma, taslak oluşturma ve gönderme." }),
   Object.freeze({ id: "calendar", name: "Calendar Agent", category: "Takvim", provider: "Google Calendar API", description: "Takvim etkinlikleri, planlama ve hatırlatmalar." }),
   Object.freeze({ id: "drive", name: "Drive Agent", category: "Dosyalar", provider: "Google Drive API", description: "İzin verilen Drive dosyalarını arama ve yönetme." }),
-  Object.freeze({ id: "search", name: "Search Agent", category: "Araştırma", provider: "Tavily / Bing Search", description: "İnternet araştırması ve kaynaklı sonuçlar." }),
+  Object.freeze({ id: "search", name: "Search Agent", category: "Araştırma", provider: "Tavily (önerilen)", description: "İnternet araştırması ve kaynaklı sonuçlar." }),
   Object.freeze({ id: "maps", name: "Maps Agent", category: "Harita", provider: "Google Maps Platform", description: "Yer arama, mesafe ve rota." }),
   Object.freeze({ id: "finance", name: "Finance Agent", category: "Finans", provider: "Finansal veri sağlayıcısı (seçilecek)", description: "Döviz ve finansal veri sorguları." }),
   Object.freeze({ id: "news", name: "News Agent", category: "Haber", provider: "Haber arama API'si (seçilecek)", description: "Güncel haberleri bulma ve özetleme." }),
