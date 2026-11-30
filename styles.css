@@ -2440,3 +2440,53 @@ body.has-generated-image-lightbox { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .generated-image-lightbox__button { transition: none; }
 }
+
+
+/* Central Agent settings: preserve the existing settings card and mobile layout system. */
+.agent-overview .settings-card-heading { align-items: center; }
+.agent-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 10px;
+}
+.agent-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.agent-card-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+.agent-card-heading > div { min-width: 0; flex: 1; }
+.agent-card-heading h3 { overflow-wrap: anywhere; }
+.agent-card-heading p,
+.agent-card-note,
+.agent-card-email {
+  display: block;
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.agent-card-heading .pill {
+  max-width: 58%;
+  white-space: normal;
+  text-align: center;
+  justify-content: center;
+}
+.agent-card-email {
+  color: var(--text);
+  font-weight: 600;
+}
+.agent-card-note { margin-top: 2px; }
+@media (max-width: 600px) {
+  .agent-card-grid { grid-template-columns: 1fr; }
+  .agent-card-heading { flex-wrap: wrap; }
+  .agent-card-heading .pill { max-width: 100%; }
+}

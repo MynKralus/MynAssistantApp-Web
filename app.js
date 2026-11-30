@@ -268,6 +268,8 @@ function loadLogs() {
 }
 const state = {
   firebaseReady: false, authReady: false, authBusy: false, user: null, page: "home", settingsTab: "Genel", authMode: "login",
+  agentCapabilities: [], agentCapabilitiesLoading: false, agentCapabilitiesError: "",
+  gmailConnection: null, gmailStatusError: "", gmailBusy: false,
   targetDialogOpen: false, accountListExpanded: false, pairingCode: "", pairingQrSignature: "", pairingQrExpiresAtUnix: 0,
   pairingBusy: false, pairingStatus: "Windows uygulamasından yeni bir eşleştirme kodu al.", pairingScannerActive: false,
   phoneEditOpen: false, phoneNumberDraft: "", phoneVerificationId: "", phoneCodeDraft: "", phoneBusy: false,
@@ -965,6 +967,190 @@ function renderDesktopPairingCard() {
   </section>`;
 }
 
+async function requestAgentApi(path) {
+  if (!state.user) throw new Error("Ajan bağlantılarını görmek için MynAssistant hesabına giriş yap.");
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12_000);
+  try {
+    const token = await state.user.getIdToken(false);
+    if (!token) throw new Error("Firebase oturumu doğrulanamadı. Yeniden giriş yap.");
+    const response = await fetch("https://mynassistant-server.onrender.com" + path, {
+      method: "GET",
+      signal: controller.signal,
+      headers: {Accept: "application/json", Authorization: "Bearer " + token}
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const failure = new Error(body.detail || body.title || ("Ajan servisi yanıt vermedi (HTTP " + response.status + ")."));
+      failure.status = response.status;
+      throw failure;
+    }
+    return body;
+  } catch (error) {
+    if (error?.name === "AbortError") throw new Error("Ajan servisi 12 saniye içinde yanıt vermedi. Tekrar dene.");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function refreshAgentSettings() {
+  if (!state.user) {
+    state.agentCapabilities = [];
+    state.agentCapabilitiesError = "Ajan durumlarını görüntülemek için MynAssistant hesabına giriş yap.";
+    state.gmailConnection = null;
+    state.gmailStatusError = "";
+    render();
+    return;
+  }
+  if (state.agentCapabilitiesLoading) return;
+  const requestedUid = state.user.uid;
+  state.agentCapabilitiesLoading = true;
+  state.agentCapabilitiesError = "";
+  state.gmailStatusError = "";
+  render();
+  try {
+    const capabilitiesTask = requestAgentApi("/api/v1/agents/capabilities");
+    const gmailStatusTask = requestAgentApi("/api/v1/agents/gmail/status");
+    const [capabilitiesResult, gmailResult] = await Promise.allSettled([capabilitiesTask, gmailStatusTask]);
+    if (state.user?.uid !== requestedUid) return;
+    if (capabilitiesResult.status === "fulfilled" && Array.isArray(capabilitiesResult.value?.agents)) {
+      state.agentCapabilities = capabilitiesResult.value.agents;
+    } else {
+      state.agentCapabilitiesError = capabilitiesResult.status === "rejected"
+        ? capabilitiesResult.reason?.message || "Ajan yetenekleri alınamadı."
+        : "Sunucu geçerli bir ajan listesi döndürmedi.";
+    }
+    if (gmailResult.status === "fulfilled") {
+      state.gmailConnection = gmailResult.value;
+    } else {
+      state.gmailConnection = null;
+      state.gmailStatusError = gmailResult.reason?.message || "Gmail bağlantı durumu alınamadı.";
+    }
+  } finally {
+    state.agentCapabilitiesLoading = false;
+    if (state.user?.uid === requestedUid) render();
+  }
+}
+
+async function startGmailOAuth() {
+  if (!state.user || state.gmailBusy) return;
+  const popup = window.open("about:blank", "_blank");
+  if (!popup) {
+    state.gmailStatusError = "Google bağlantı penceresi tarayıcı tarafından engellendi. Bu site için açılır pencere izni verip yeniden dene.";
+    render();
+    return;
+  }
+  try {
+    popup.opener = null;
+    state.gmailBusy = true;
+    state.gmailStatusError = "";
+    render();
+    const result = await requestAgentApi("/api/v1/agents/gmail/oauth/start");
+    const authorizationUrl = new URL(String(result?.authorizationUrl || ""));
+    if (authorizationUrl.origin !== "https://accounts.google.com" ||
+        !authorizationUrl.pathname.startsWith("/o/oauth2/")) {
+      throw new Error("Google OAuth adresi güvenlik kontrolünden geçmedi.");
+    }
+    popup.location.replace(authorizationUrl.href);
+    showToast("Google hesabı bağlantısı yeni sekmede açıldı. Onaydan sonra bu panelde Durumu yenile.");
+  } catch (error) {
+    try { popup.close(); } catch {}
+    state.gmailStatusError = error?.message || "Google hesabı bağlantısı başlatılamadı.";
+  } finally {
+    state.gmailBusy = false;
+    render();
+  }
+}
+
+function agentStateLabel(agent) {
+  if (agent.id === "gmail") {
+    if (state.gmailConnection?.connected) return "Google hesabı bağlı";
+    return agent.configured === true ? "Google hesabı bağlanmadı" : "OAuth sunucu ayarı gerekli";
+  }
+  switch (agent.state) {
+    case "credential-present": return "API anahtarı tanımlı · canlı bağlantı doğrulanmadı";
+    case "credential-required": return "API anahtarı gerekli";
+    case "available": return "Kod ve araç kayıtlı · canlı yanıt doğrulanmadı";
+    case "planned": return "Sağlayıcı seçimi bekliyor";
+    case "oauth-required": return "OAuth entegrasyonu bekliyor";
+    case "existing-protocol": return "Mevcut Firebase cihaz protokolü";
+    default: return "Durum doğrulanamadı";
+  }
+}
+
+function agentStateClass(agent) {
+  if (agent.id === "gmail" && state.gmailConnection?.connected) return "success";
+  if (agent.state === "planned" || agent.state === "credential-required" ||
+      agent.state === "oauth-required" || (agent.id === "gmail" && agent.configured !== true)) return "warning";
+  return "";
+}
+
+function renderAgentSettings() {
+  const agents = Array.isArray(state.agentCapabilities) ? state.agentCapabilities : [];
+  const visibleAgents = agents.filter(agent => agent.id !== "windows");
+  const cards = visibleAgents.map(agent => {
+    const isGmail = agent.id === "gmail";
+    const connected = isGmail && state.gmailConnection?.connected === true;
+    const email = connected && state.gmailConnection?.emailAddress
+      ? '<span class="agent-card-email">' + esc(state.gmailConnection.emailAddress) + '</span>'
+      : "";
+    const connectButton = isGmail && !connected && agent.configured === true
+      ? '<button class="button secondary small-button" type="button" data-action="connect-gmail" ' +
+        (state.gmailBusy ? "disabled" : "") + '>' +
+        (state.gmailBusy ? "Bağlantı açılıyor…" : "Google hesabını bağla") + '</button>'
+      : "";
+    const gmailNote = isGmail
+      ? '<p class="agent-card-note">İlk sürüm salt okunurdur. E-posta gönderme, taslak oluşturma veya silme etkin değildir.</p>'
+      : '<p class="agent-card-note">' + esc(agent.note || "Ajanın yetenek durumu sunucu tarafından bildirilir.") + '</p>';
+    return '<article class="settings-card agent-card">' +
+      '<div class="agent-card-heading"><div><h3>' + esc(agent.name || agent.id) + '</h3>' +
+      '<p>' + esc(agent.provider || "Sağlayıcı bildirilmedi") + '</p></div>' +
+      '<span class="pill ' + agentStateClass(agent) + '">' + esc(agentStateLabel(agent)) + '</span></div>' +
+      email + gmailNote +
+      (connectButton ? '<div class="form-actions settings-actions">' + connectButton + '</div>' : "") +
+      '</article>';
+  }).join("");
+  const online = onlinePcDevices();
+  const windowsCard =
+    '<section class="settings-card">' +
+      '<div class="settings-card-heading"><div><h3>Windows Agent</h3>' +
+      '<p>Mevcut Firebase cihaz protokolü; merkezi araç bağlantısından ayrı durum bilgisi.</p></div>' +
+      '<span class="pill ' + (online.length ? "success" : "warning") + '">' +
+      (online.length ? "Çevrimiçi" : "Bekleniyor") + '</span></div>' +
+      '<div class="settings-status-panel"><strong>' +
+      (online.length ? online.map(device => esc(deviceDisplayName(device))).join(", ") : "Bağlı bilgisayar bulunamadı") +
+      '</strong><span>' +
+      (online.length ? "Son 3 dakika içinde bağlantı sinyali alındı." : "Windows MynAssistant uygulamasında aynı Firebase hesabıyla oturum aç.") +
+      '</span></div><div class="form-actions settings-actions">' +
+      '<button class="button secondary small-button" type="button" data-page="devices">Cihazlarımı gör</button>' +
+      '<button class="button ghost small-button" type="button" data-action="refresh-devices">' +
+      icon("refresh") + ' Yenile</button></div></section>';
+  const refreshButton =
+    '<button class="button ghost small-button" type="button" data-action="agent-refresh" ' +
+    (state.agentCapabilitiesLoading ? "disabled" : "") + '>' +
+    icon("refresh") + (state.agentCapabilitiesLoading ? "Kontrol ediliyor…" : "Durumları yenile") + '</button>';
+  const error = state.agentCapabilitiesError
+    ? '<div class="notice warning">' + esc(state.agentCapabilitiesError) + '</div>'
+    : "";
+  const gmailError = state.gmailStatusError
+    ? '<div class="notice warning">' + esc(state.gmailStatusError) + '</div>'
+    : "";
+  const loading = state.agentCapabilitiesLoading && agents.length === 0
+    ? '<div class="empty-state"><strong>Ajan durumları kontrol ediliyor</strong><p>Sunucu yanıtı bekleniyor.</p></div>'
+    : "";
+  const count = agents.length ? agents.length + " ajan listelendi" : "Ajan listesi henüz alınmadı";
+  return '<section class="settings-card agent-overview">' +
+      '<div class="settings-card-heading"><div><h3>Merkezi ajan durumu</h3>' +
+      '<p>' + esc(count) + '. Ana beyin: Cloudflare Workers AI. Gösterilen anahtar/OAuth durumu canlı sağlayıcı sağlığının kanıtı değildir.</p></div>' +
+      refreshButton + '</div></section>' +
+      error + gmailError + loading +
+      (visibleAgents.length ? '<div class="agent-card-grid">' + cards + '</div>' : "") +
+      windowsCard +
+      '<section class="settings-card"><h3>Bağlantı ve doğrulama notu</h3>' +
+      '<p>“Anahtar tanımlı” yalnızca sunucu yapılandırma değerinin varlığını ifade eder. Google OAuth yapılandırması ile kullanıcının hesabını bağlaması ayrı adımlardır. Calendar, Drive ve Sports gibi araçlar gerçek provider ve Router entegrasyonu tamamlanmadan kullanılabilir gösterilmez.</p></section>';
+}
+
 function renderSettings() {
   const tab = state.settingsTab;
   const tabDescriptions = {
@@ -1017,29 +1203,7 @@ function renderSettings() {
         <p class="settings-note">Android uygulaması: 0.6.3. Web sürümü bağımsız bir istemcidir; Firebase hesabı ve cihaz verilerini ortak kullanır.</p>
       </section>`;
   } else if (tab === "Agent") {
-    const online = onlinePcDevices();
-    body = `
-      <section class="settings-card">
-        <div class="settings-card-heading">
-          <div>
-            <h3>Windows Agent</h3>
-            <p>Windows uygulamasının bu hesaba gönderdiği son bağlantı sinyali.</p>
-          </div>
-          <span class="pill ${online.length?"success":"warning"}"><span class="status-dot ${online.length?"online":""}"></span>${online.length?"Çevrimiçi":"Bekleniyor"}</span>
-        </div>
-        <div class="settings-status-panel">
-          <strong>${online.length ? online.map(d=>esc(deviceDisplayName(d))).join(", ") : "Bağlı bilgisayar bulunamadı"}</strong>
-          <span>${online.length ? "Son 3 dakika içinde bağlantı sinyali alındı." : "Windows MynAssistant uygulamasında aynı Firebase hesabıyla oturum aç."}</span>
-        </div>
-        <div class="form-actions settings-actions">
-          <button class="button secondary small-button" type="button" data-page="devices">Cihazlarımı gör</button>
-          <button class="button ghost small-button" type="button" data-action="refresh-devices">${icon("refresh")} Yenile</button>
-        </div>
-      </section>
-      <section class="settings-card">
-        <h3>Bağlantı yöntemi</h3>
-        <p>Web istemcisi cihaz durumunu ve komut kuyruğunu mevcut Firebase/Firestore protokolü üzerinden kullanır. Yönetici API'si bu bağlantının yerine geçmez.</p>
-      </section>`;
+    body = renderAgentSettings();
   } else if (tab === "Hesap") {
     body = `
       <section class="settings-card">
@@ -2356,13 +2520,15 @@ document.addEventListener("click", async event => {
   if (!button || button.disabled) return;
   const page = button.dataset.page, action = button.dataset.action, tab = button.dataset.tab;
   try {
-    if (action === "open-generated-image") {
+    if (action === "agent-refresh") { await refreshAgentSettings(); }
+    else if (action === "connect-gmail") { await startGmailOAuth(); }
+    else if (action === "open-generated-image") {
       event.preventDefault();
       openGeneratedImageLightbox(button.dataset.imageUrl || "", button.dataset.imageAlt || "", button);
     } else if (page) {
       if (page === "auth" && !state.user) state.authMode="login";
       navigate(page);
-    } else if (tab) { if (tab !== "Agent") stopDesktopQrScan(); state.settingsTab=tab; render(); }
+    } else if (tab) { if (tab !== "Agent") stopDesktopQrScan(); state.settingsTab=tab; render(); if (tab === "Agent") await refreshAgentSettings(); }
     else if (button.dataset.target) {
       const selected = button.dataset.target;
       const id = button.dataset.targetId || "";
