@@ -14,7 +14,7 @@ export const MAIN_BRAIN = Object.freeze({
 
 export const AGENT_DIRECTORY = Object.freeze([
   Object.freeze({ id: "weather", name: "Weather Agent", category: "Hava durumu", provider: "WeatherAPI", description: "Anlık hava, yağış, sıcaklık ve tahmin." }),
-  Object.freeze({ id: "gmail", name: "Gmail Agent", category: "E-posta", provider: "Gmail API", description: "Kullanıcı izniyle e-posta arama, okuma, taslak oluşturma ve gönderme." }),
+  Object.freeze({ id: "gmail", name: "Gmail Agent", category: "E-posta", provider: "Gmail API", description: "Kullanıcı izniyle salt-okunur e-posta arama ve başlık/snippet bilgisi okuma." }),
   Object.freeze({ id: "calendar", name: "Calendar Agent", category: "Takvim", provider: "Google Calendar API", description: "Takvim etkinlikleri, planlama ve hatırlatmalar." }),
   Object.freeze({ id: "drive", name: "Drive Agent", category: "Dosyalar", provider: "Google Drive API", description: "İzin verilen Drive dosyalarını arama ve yönetme." }),
   Object.freeze({ id: "search", name: "Search Agent", category: "Araştırma", provider: "Tavily (önerilen)", description: "İnternet araştırması ve kaynaklı sonuçlar." }),

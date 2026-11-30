@@ -43,7 +43,7 @@ Ayarlar masaüstünde dikey kategori menüsü, küçük ekranlarda yatay kaydır
 - **Ayarlar → Ajanlar**, Firebase ID token ile `GET /api/v1/agents/capabilities` çağırarak Render sunucusundan bağlantı durumlarını alır.
 - Weather Agent mevcut **WeatherAPI** bağlantısını kullanır. Hava kartı ve sohbet API sözleşmesi korunur.
 - Cloudflare bağlantısı mevcut `AI_API_URL`, `AI_API_KEY` ve `AI_MODEL` Render değişkenlerini kullanır; tarayıcıda gizli anahtar tutulmaz.
-- Gmail, Calendar ve Drive işlemleri kullanıcı başına Google OAuth izni gerektirir; API anahtarı tek başına kullanıcı posta kutusu veya Drive erişimi sağlamaz.
+- Gmail ilk sürümü kullanıcı başına Google OAuth ile yalnızca gmail.readonly izni ister; e-posta arama, başlık ve snippet okuma desteklenir. Gönderme/silme/arşivleme desteklenmez. API anahtarı tek başına posta kutusu erişimi sağlamaz.
 - Search, Maps, Finance, News ve Sports sağlayıcıları planlama sırasında seçilecek; bu kartlar hazır entegrasyon gibi gösterilmez.
 - Windows ve Android ajanları mevcut Firebase UID, cihaz sahipliği ve komut protokollerini kullanmaya devam eder.
 - Mevcut `POST /api/v1/assistant/chat` sözleşmesi ve sohbet/cihaz ekran düzeni korunur.
