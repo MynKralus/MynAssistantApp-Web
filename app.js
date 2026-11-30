@@ -270,6 +270,7 @@ const state = {
   firebaseReady: false, authReady: false, authBusy: false, user: null, page: "home", settingsTab: "Genel", authMode: "login",
   agentCapabilities: [], agentCapabilitiesLoading: false, agentCapabilitiesError: "",
   gmailConnection: null, gmailStatusError: "", gmailBusy: false,
+  agentConfirmationBusy: "",
   targetDialogOpen: false, accountListExpanded: false, pairingCode: "", pairingQrSignature: "", pairingQrExpiresAtUnix: 0,
   pairingBusy: false, pairingStatus: "Windows uygulamasından yeni bir eşleştirme kodu al.", pairingScannerActive: false,
   phoneEditOpen: false, phoneNumberDraft: "", phoneVerificationId: "", phoneCodeDraft: "", phoneBusy: false,
@@ -539,6 +540,30 @@ function renderAssistantConversation() {
     if (pendingImageAction && !imageUrl) {
       // Legacy model tool JSON is never exposed as chat text or a manual action.
       messageBody = '<p class="assistant-image-recovery-note">Görsel isteği otomatik olarak yeniden başlatılıyor…</p>';
+    }
+
+    const confirmation = role === "assistant" && message.confirmation &&
+      typeof message.confirmation.id === "string" &&
+      /^[A-Za-z0-9_-]{40,60}$/.test(message.confirmation.id)
+      ? message.confirmation
+      : null;
+    if (confirmation) {
+      const expiresAt = Date.parse(confirmation.expiresAt || "");
+      const expired = !Number.isFinite(expiresAt) || expiresAt <= Date.now();
+      const busy = state.agentConfirmationBusy === confirmation.id;
+      const summary = String(confirmation.summary || "Bu işlem değişiklik yapacak.").slice(0,600);
+      const actionButtons = expired
+        ? '<p class="agent-confirmation-expired">Onay süresi doldu. İşlemi yeniden iste.</p>'
+        : '<div class="agent-confirmation-actions">' +
+            '<button type="button" class="button secondary small-button" data-action="confirm-agent-action" data-confirmation-id="' + esc(confirmation.id) + '" ' +
+            (busy || state.agentConfirmationBusy ? "disabled" : "") + '>' +
+            (busy ? "İşlem doğrulanıyor…" : "Onayla ve uygula") + '</button>' +
+            '<button type="button" class="button ghost small-button" data-action="cancel-agent-action" data-confirmation-id="' + esc(confirmation.id) + '" ' +
+            (busy || state.agentConfirmationBusy ? "disabled" : "") + '>Vazgeç</button></div>';
+      messageBody += '<section class="agent-confirmation-card" role="group" aria-label="Kullanıcı onayı gerekli">' +
+        '<strong>İşlem onayı gerekli</strong><p>' + esc(summary) + '</p>' +
+        '<small>Bu işlem henüz yapılmadı. Yalnızca bu isteği onayladığında uygulanır.</small>' +
+        actionButtons + '</section>';
     }
 
     if (!weatherCard && locationChoices) {
@@ -878,10 +903,10 @@ async function approveDesktopPairing() {
     clearTimeout(timeout); state.pairingBusy = false; render();
   }
 }
-async function postAccountApi(path, payload = null) {
+async function postAccountApi(path, payload = null, timeoutMs = 12_000) {
   if (!state.user) throw new Error("Hesap oturumu gerekli.");
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12_000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const token = await state.user.getIdToken(false);
     const response = await fetch("https://mynassistant-server.onrender.com"+path,{
@@ -890,13 +915,83 @@ async function postAccountApi(path, payload = null) {
       ...(payload ? {body:JSON.stringify(payload)} : {})
     });
     const body = await response.json().catch(()=>({}));
-    if (!response.ok) throw new Error(body.detail || body.title || "Hesap işlemi tamamlanamadı (HTTP "+response.status+").");
+    if (!response.ok) { const failure = new Error(body.detail || body.title || "Hesap işlemi tamamlanamadı (HTTP "+response.status+")."); failure.status = response.status; throw failure; }
     return body;
   } catch(error) {
     if (error?.name === "AbortError") throw new Error("Hesap sunucusu zamanında yanıt vermedi. Tekrar dene.");
     throw error;
   } finally { clearTimeout(timeout); }
 }
+async function confirmAgentAction(confirmationId) {
+  const id = String(confirmationId || "");
+  if (!/^[A-Za-z0-9_-]{40,60}$/.test(id) || !state.user || state.agentConfirmationBusy) return;
+  const requestUid = state.user.uid;
+  const pendingMessage = state.assistantMessages.find(message => message.confirmation?.id === id);
+  if (!pendingMessage) return;
+  if (!Number.isFinite(Date.parse(pendingMessage.confirmation.expiresAt || "")) ||
+      Date.parse(pendingMessage.confirmation.expiresAt) <= Date.now()) {
+    pendingMessage.confirmation = null;
+    pendingMessage.content = (pendingMessage.content ? pendingMessage.content + "\\n\\n" : "") +
+      "Onay süresi doldu. İşlem yapılmadı; yeniden isteyebilirsin.";
+    persistAssistantSessions();
+    render();
+    return;
+  }
+  state.agentConfirmationBusy = id;
+  state.assistantError = "";
+  render();
+  try {
+    const result = await postAccountApi("/api/v1/agents/confirm", {confirmationId:id}, 25_000);
+    if (state.user?.uid !== requestUid) return;
+    pendingMessage.confirmation = null;
+    const reply = typeof result.reply === "string" ? result.reply.trim() : "";
+    if (!reply) {
+      pendingMessage.content = (pendingMessage.content ? pendingMessage.content + "\\n\\n" : "") +
+        "Sunucu onay cevabında doğrulanabilir bir sonuç döndürmedi.";
+    } else {
+      state.assistantMessages.push({role:"assistant",content:reply});
+    }
+    state.assistantMessages = state.assistantMessages.slice(-MAX_ASSISTANT_MESSAGES);
+    persistAssistantSessions();
+  } catch(error) {
+    if (state.user?.uid === requestUid) {
+      if (error?.status === 409 || error?.status === 504 || error?.name === "AbortError") {
+        pendingMessage.confirmation = null;
+        state.assistantError = "Onay isteğinin sonucu doğrulanamadı veya süresi doldu. Aynı işlemi tekrar onaylamadan önce takvim/e-posta durumunu kontrol et.";
+      } else {
+        state.assistantError = error?.message || "İşlem onayı sunucuya iletilemedi.";
+      }
+    }
+  } finally {
+    state.agentConfirmationBusy = "";
+    if (state.user?.uid === requestUid) render();
+  }
+}
+
+async function cancelAgentAction(confirmationId) {
+  const id = String(confirmationId || "");
+  if (!/^[A-Za-z0-9_-]{40,60}$/.test(id) || !state.user || state.agentConfirmationBusy) return;
+  const requestUid = state.user.uid;
+  const pendingMessage = state.assistantMessages.find(message => message.confirmation?.id === id);
+  if (!pendingMessage) return;
+  state.agentConfirmationBusy = id;
+  render();
+  try {
+    const result = await postAccountApi("/api/v1/agents/confirm/cancel", {confirmationId:id});
+    if (state.user?.uid !== requestUid) return;
+    pendingMessage.confirmation = null;
+    pendingMessage.content = (pendingMessage.content ? pendingMessage.content + "\\n\\n" : "") +
+      (result.canceled === true ? "İşlem iptal edildi. Hiçbir değişiklik yapılmadı." : "Onay isteği artık etkin değil. Hiçbir işlem uygulanmadı.");
+    persistAssistantSessions();
+    showToast("Bekleyen işlem iptal edildi.");
+  } catch(error) {
+    if (state.user?.uid === requestUid) state.assistantError = error?.message || "Bekleyen işlem iptal edilemedi.";
+  } finally {
+    state.agentConfirmationBusy = "";
+    if (state.user?.uid === requestUid) render();
+  }
+}
+
 async function sendAccountVerificationEmail() {
   if (!state.user) throw new Error("Oturum gerekli.");
   await postAccountApi("/api/v1/account/email/verification");
@@ -1921,6 +2016,12 @@ async function sendAssistantMessage(raw) {
     const imageUrl = typeof body.imageUrl === "string" && body.imageUrl
       ? body.imageUrl
       : "";
+    const confirmation = body.confirmation && typeof body.confirmation.id === "string" &&
+      /^[A-Za-z0-9_-]{40,60}$/.test(body.confirmation.id) &&
+      typeof body.confirmation.summary === "string"
+      ? {id:body.confirmation.id,summary:body.confirmation.summary.slice(0,600),
+         expiresAt:typeof body.confirmation.expiresAt === "string" ? body.confirmation.expiresAt : ""}
+      : null;
     if (imageGenerationExpected && !imageUrl) {
       throw new Error(body.detail || body.message ||
         "Görsel üretim isteği sunucuya ulaştı ancak gerçek görsel bağlantısı dönmedi. Görsel hazır sayılmadı; sunucu üretim akışı kontrol edilmeli.");
@@ -1934,11 +2035,12 @@ async function sendAssistantMessage(raw) {
       setAssistantProgress(100, "Görsel hazır!");
       await new Promise(resolve => setTimeout(resolve, 450));
     }
-    if (!reply && !imageUrl) throw new Error("Sunucudan boş yanıt geldi. Tekrar deneyebilirsin.");
+    if (!reply && !imageUrl && !confirmation) throw new Error("Sunucudan boş yanıt geldi. Tekrar deneyebilirsin.");
     if (imageUrl && !isSafeGeneratedImageUrl(imageUrl)) {
       throw new Error("Sunucudan güvenli olmayan bir görsel bağlantısı geldi. Görsel görüntülenmedi.");
     }
     const assistantMessage = {role:"assistant",content:reply};
+    if (confirmation) assistantMessage.confirmation = confirmation;
     if (imageUrl) {
       assistantMessage.imageUrl = imageUrl;
       assistantMessage.imageAlt = typeof body.imageAlt === "string"
@@ -2521,6 +2623,8 @@ document.addEventListener("click", async event => {
   const page = button.dataset.page, action = button.dataset.action, tab = button.dataset.tab;
   try {
     if (action === "agent-refresh") { await refreshAgentSettings(); }
+    else if (action === "confirm-agent-action") { await confirmAgentAction(button.dataset.confirmationId); }
+    else if (action === "cancel-agent-action") { await cancelAgentAction(button.dataset.confirmationId); }
     else if (action === "connect-gmail") { await startGmailOAuth(); }
     else if (action === "open-generated-image") {
       event.preventDefault();

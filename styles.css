@@ -2490,3 +2490,39 @@ body.has-generated-image-lightbox { overflow: hidden; }
   .agent-card-heading { flex-wrap: wrap; }
   .agent-card-heading .pill { max-width: 100%; }
 }
+
+
+/* Explicit, one-use confirmation for agent side effects. */
+.agent-confirmation-card {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--panel-2);
+}
+.agent-confirmation-card > strong {
+  display: block;
+  font-size: 12px;
+  color: var(--text);
+}
+.agent-confirmation-card > p {
+  margin: 7px 0;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.agent-confirmation-card > small,
+.agent-confirmation-expired {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.45;
+}
+.agent-confirmation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 11px;
+}
+.agent-confirmation-expired { margin: 9px 0 0; }
