@@ -10,6 +10,12 @@ import {
   addDoc, serverTimestamp, Timestamp, setDoc
 } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
+import { MAIN_BRAIN, AGENT_DIRECTORY } from "./agent-registry.mjs";
+import {
+  isGmailOAuthServerReady,
+  normalizeGmailConnectionStatus,
+  validateGmailAuthorizationResponse
+} from "./gmail-oauth.mjs";
 import { renderWeatherCard } from "./weather-card.mjs";
 import {
   REGION_PREFERENCES,
@@ -28,13 +34,13 @@ import {
 // Lets the HTML shell detect a failed module import instead of remaining on the splash screen.
 window.__MYN_APP_MODULE_LOADED__ = true;
 
-const APP_VERSION = "0.3.1-web";
+const APP_VERSION = "0.3.3-web";
 const MAX_TRANSFER_BYTES = 500_000;
 const COMMAND_TIMEOUT_MS = 90_000;
 const ONLINE_WINDOW_MS = 180_000;
 const MAX_ASSISTANT_SESSIONS = 8;
 const MAX_ASSISTANT_MESSAGES = 40;
-const SETTINGS_TABS = ["Genel", "Agent", "Hesap", "İzinler", "Eklentiler", "Başlangıç", "Hata günlükleri"];
+const SETTINGS_TABS = ["Genel", "Agent", "Ajanlar", "Hesap", "İzinler", "Eklentiler", "Başlangıç", "Hata günlükleri"];
 const NAV = [
   ["home", "Ana sayfa", "home"],
   ["account", "Hesabım", "user"],
@@ -285,6 +291,10 @@ const state = {
   composerMode: storageGet("myn-composer-mode", "chat") === "command" ? "command" : "chat",
   assistantMessages: [], assistantSessions: [], assistantSessionId: "",
   assistantBusy: false, assistantError: "",
+  agentCapabilities: null, agentCapabilitiesBusy: false, agentCapabilitiesError: "",
+  agentCapabilitiesUid: "", agentCapabilitiesRequestId: 0, agentCapabilitiesController: null,
+  gmailConnection: null, gmailConnectionUid: "", gmailConnectionBusy: false,
+  gmailConnectionMessage: "", gmailStatusController: null, gmailStatusRequestId: 0,
   assistantBusyLabel: "MynAssistant yanıt hazırlıyor…",
   assistantProgressImage: false,
   assistantProgressPercent: 0,
@@ -965,11 +975,226 @@ function renderDesktopPairingCard() {
   </section>`;
 }
 
+async function loadAgentCapabilities() {
+  const requestUid = state.user?.uid || "";
+  if (!requestUid) {
+    state.agentCapabilitiesController?.abort();
+    state.agentCapabilitiesController = null;
+    state.agentCapabilitiesRequestId += 1;
+    state.agentCapabilities = null;
+    state.agentCapabilitiesUid = "";
+    state.agentCapabilitiesError = "Ajan bağlantı durumlarını görmek için önce MynAssistant hesabında oturum aç.";
+    state.agentCapabilitiesBusy = false;
+    render();
+    return;
+  }
+  if (state.agentCapabilitiesBusy) return;
+
+  const requestId = ++state.agentCapabilitiesRequestId;
+  const controller = new AbortController();
+  state.agentCapabilitiesController = controller;
+  state.agentCapabilitiesBusy = true;
+  state.agentCapabilitiesError = "";
+  render();
+
+  const timeout = setTimeout(() => controller.abort(), 12_000);
+  try {
+    const token = await state.user.getIdToken(false);
+    if (!token) throw new Error("MynAssistant oturumu doğrulanamadı. Yeniden giriş yap.");
+    const response = await fetch("https://mynassistant-server.onrender.com/api/v1/agents/capabilities", {
+      method: "GET",
+      signal: controller.signal,
+      headers: { Accept: "application/json", Authorization: "Bearer " + token }
+    });
+    if (state.user?.uid !== requestUid) return;
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (response.status === 401) throw new Error("Oturum doğrulanamadı. Çıkış yapıp tekrar giriş yap.");
+      if (response.status === 429) throw new Error("Ajan durumunu çok sık yeniledin. Biraz bekleyip tekrar dene.");
+      throw new Error(body.detail || body.title || "Ajan bağlantı durumu alınamadı (HTTP " + response.status + ").");
+    }
+    if (!Array.isArray(body.agents) || !body.mainBrain || typeof body.mainBrain.configured !== "boolean") {
+      throw new Error("Sunucudan gelen ajan durumu beklenen biçimde değil.");
+    }
+    const allowedIds = new Set(AGENT_DIRECTORY.map(agent => agent.id));
+    const received = body.agents.filter(agent => agent && allowedIds.has(agent.id));
+    state.agentCapabilities = { ...body, agents: received };
+    state.agentCapabilitiesUid = requestUid;
+  } catch (error) {
+    if (state.user?.uid === requestUid) {
+      state.agentCapabilitiesError = error?.name === "AbortError"
+        ? "Ajan sunucusu 12 saniye içinde yanıt vermedi. Tekrar deneyebilirsin."
+        : error?.message || "Ajan bağlantı durumu alınamadı.";
+      logIssue("MYN-WEB-AGENTS-001", "Ajan bağlantıları", state.agentCapabilitiesError, error?.name || "");
+    }
+  } finally {
+    clearTimeout(timeout);
+    if (state.agentCapabilitiesRequestId === requestId) {
+      state.agentCapabilitiesBusy = false;
+      state.agentCapabilitiesController = null;
+      if (state.settingsTab === "Ajanlar") render();
+    }
+  }
+}
+
+
+async function loadGmailConnectionStatus({quiet = false} = {}) {
+  const requestUid = state.user?.uid || "";
+  if (!requestUid) {
+    state.gmailStatusController?.abort();
+    state.gmailStatusController = null;
+    state.gmailStatusRequestId += 1;
+    state.gmailConnection = null;
+    state.gmailConnectionUid = "";
+    state.gmailConnectionBusy = false;
+    state.gmailConnectionMessage = "Gmail hesabını bağlamak için önce MynAssistant hesabında oturum aç.";
+    if (!quiet) render();
+    return;
+  }
+  if (state.gmailConnectionBusy) return;
+
+  const agent = state.agentCapabilitiesUid === requestUid
+    ? state.agentCapabilities?.agents?.find(item => item?.id === "gmail")
+    : null;
+  if (!isGmailOAuthServerReady(agent)) {
+    state.gmailConnection = null;
+    state.gmailConnectionUid = requestUid;
+    state.gmailConnectionMessage = agent?.state === "oauth-setup-required"
+      ? "Gmail OAuth sunucu ayarları henüz tamamlanmadı. Render Environment değişkenlerini kontrol et."
+      : state.agentCapabilitiesError
+        ? "Gmail bağlantı durumu alınamadı; önce ajan sunucusunu yenile."
+        : "Gmail OAuth backend sürümü henüz yayımlanmadı veya sunucu OAuth ayarları hazır değil.";
+    if (!quiet) render();
+    return;
+  }
+
+  const requestId = ++state.gmailStatusRequestId;
+  const controller = new AbortController();
+  state.gmailStatusController = controller;
+  state.gmailConnectionBusy = true;
+  if (!quiet) {
+    state.gmailConnectionMessage = "Gmail bağlantısı kontrol ediliyor…";
+    render();
+  }
+  const timeout = setTimeout(() => controller.abort(), 12_000);
+  try {
+    const token = await state.user.getIdToken(false);
+    if (!token) throw new Error("MynAssistant oturumu doğrulanamadı. Yeniden giriş yap.");
+    const response = await fetch("https://mynassistant-server.onrender.com/api/v1/agents/gmail/status", {
+      method: "GET",
+      signal: controller.signal,
+      headers: { Accept: "application/json", Authorization: "Bearer " + token }
+    });
+    if (state.user?.uid !== requestUid || state.gmailStatusRequestId !== requestId) return;
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (response.status === 401) throw new Error("Oturum doğrulanamadı. MynAssistant hesabına yeniden giriş yap.");
+      if (response.status === 404) throw new Error("Gmail durum endpoint'i Render'da henüz yayımlanmadı. Backend Gmail Agent güncellemesi gerekli.");
+      if (response.status === 429) throw new Error("Gmail bağlantı durumunu çok sık yeniledin. Biraz bekleyip tekrar dene.");
+      throw new Error(body.detail || body.title || "Gmail bağlantı durumu alınamadı (HTTP " + response.status + ").");
+    }
+    state.gmailConnection = normalizeGmailConnectionStatus(body);
+    state.gmailConnectionUid = requestUid;
+    state.gmailConnectionMessage = state.gmailConnection.connected
+      ? "Google hesabı salt-okunur Gmail erişimiyle bağlandı."
+      : "Henüz bir Gmail hesabı bağlanmadı.";
+  } catch (error) {
+    if (state.user?.uid === requestUid && state.gmailStatusRequestId === requestId) {
+      state.gmailConnectionMessage = error?.name === "AbortError"
+        ? "Gmail sunucusu 12 saniye içinde yanıt vermedi. Tekrar deneyebilirsin."
+        : error?.message || "Gmail bağlantı durumu alınamadı.";
+      logIssue("MYN-WEB-GMAIL-001", "Gmail bağlantı durumu", state.gmailConnectionMessage, error?.name || "");
+    }
+  } finally {
+    clearTimeout(timeout);
+    if (state.gmailStatusRequestId === requestId) {
+      state.gmailConnectionBusy = false;
+      state.gmailStatusController = null;
+      if (state.settingsTab === "Ajanlar") render();
+    }
+  }
+}
+
+async function connectGmailAccount() {
+  if (!state.user) {
+    state.gmailConnectionMessage = "Google hesabını bağlamak için önce MynAssistant hesabında oturum aç.";
+    render();
+    return;
+  }
+  const requestUid = state.user.uid;
+  const gmailAgent = state.agentCapabilitiesUid === requestUid
+    ? state.agentCapabilities?.agents?.find(item => item?.id === "gmail")
+    : null;
+  if (!isGmailOAuthServerReady(gmailAgent)) {
+    state.gmailConnectionMessage = gmailAgent?.state === "oauth-setup-required"
+      ? "Google OAuth sunucu ayarları hazır değil. Render Environment değişkenlerini kontrol et."
+      : "Gmail OAuth backend güncellemesi Render'da yayımlanmadan Google bağlantısı başlatılamaz.";
+    render();
+    return;
+  }
+  if (state.gmailConnectionBusy) return;
+
+  // Open synchronously during the click gesture so popup blockers do not discard the OAuth window.
+  const authWindow = window.open("about:blank", "MynAssistantGmailOAuth", "popup,width=520,height=720");
+  if (!authWindow) {
+    state.gmailConnectionMessage = "Google izin penceresi tarayıcı tarafından engellendi. Bu site için açılır pencerelere izin verip tekrar dene.";
+    render();
+    return;
+  }
+  try {
+    authWindow.document.title = "MynAssistant · Google hesabı";
+    authWindow.document.body.textContent = "Güvenli Google bağlantısı hazırlanıyor…";
+  } catch {}
+
+  const controller = new AbortController();
+  state.gmailConnectionBusy = true;
+  state.gmailConnectionMessage = "Google izin penceresi hazırlanıyor…";
+  render();
+  const timeout = setTimeout(() => controller.abort(), 12_000);
+  try {
+    const token = await state.user.getIdToken(false);
+    if (!token) throw new Error("MynAssistant oturumu doğrulanamadı. Yeniden giriş yap.");
+    const response = await fetch("https://mynassistant-server.onrender.com/api/v1/agents/gmail/oauth/start", {
+      method: "GET",
+      signal: controller.signal,
+      headers: { Accept: "application/json", Authorization: "Bearer " + token }
+    });
+    if (state.user?.uid !== requestUid) throw new Error("MynAssistant hesabı değişti. Google bağlantısını yeniden başlat.");
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (response.status === 401) throw new Error("Oturum doğrulanamadı. MynAssistant hesabına yeniden giriş yap.");
+      if (response.status === 404) throw new Error("Gmail OAuth endpoint'i Render'da henüz yayımlanmadı. Backend Gmail Agent güncellemesi gerekli.");
+      if (response.status === 429) throw new Error("Çok sık bağlantı denemesi yapıldı. Biraz bekleyip tekrar dene.");
+      throw new Error(body.detail || body.title || "Google bağlantısı başlatılamadı (HTTP " + response.status + ").");
+    }
+    const authorizationUrl = validateGmailAuthorizationResponse(body);
+    if (authWindow.closed) throw new Error("Google izin penceresi kapatıldı. Yeniden dene.");
+    authWindow.location.assign(authorizationUrl);
+    state.gmailConnectionMessage = "Google izinleri açıldı. Gmail için salt-okunur erişimi onayla; işlem bitince bu pencereyi kapat.";
+  } catch (error) {
+    try { authWindow.close(); } catch {}
+    state.gmailConnectionMessage = error?.name === "AbortError"
+      ? "Gmail bağlantı isteği 12 saniyede yanıt vermedi. Tekrar dene."
+      : error?.message || "Google bağlantısı başlatılamadı.";
+    logIssue("MYN-WEB-GMAIL-002", "Google hesabını bağlama", state.gmailConnectionMessage, error?.name || "");
+  } finally {
+    clearTimeout(timeout);
+    if (state.user?.uid === requestUid) state.gmailConnectionBusy = false;
+    render();
+  }
+}
+
+async function refreshAgentSettings() {
+  await loadAgentCapabilities();
+  await loadGmailConnectionStatus();
+}
+
 function renderSettings() {
   const tab = state.settingsTab;
   const tabDescriptions = {
     "Genel": "Görünüm ve uygulama tercihleri",
     "Agent": "Windows bağlantı durumu",
+    "Ajanlar": "Cloudflare ana beyin ve 11 uzman ajan",
     "Hesap": "Hesap ve cihaz eşleştirme",
     "İzinler": "Tarayıcı izinleri ve destek",
     "Eklentiler": "Web özellikleri ve entegrasyonlar",
@@ -1039,6 +1264,109 @@ function renderSettings() {
       <section class="settings-card">
         <h3>Bağlantı yöntemi</h3>
         <p>Web istemcisi cihaz durumunu ve komut kuyruğunu mevcut Firebase/Firestore protokolü üzerinden kullanır. Yönetici API'si bu bağlantının yerine geçmez.</p>
+      </section>`;
+  } else if (tab === "Ajanlar") {
+    const serverBrain = state.agentCapabilitiesUid === state.user?.uid
+      ? state.agentCapabilities?.mainBrain
+      : null;
+    const serverAgents = new Map(
+      (state.agentCapabilitiesUid === state.user?.uid ? state.agentCapabilities?.agents || [] : [])
+        .map(agent => [agent.id, agent])
+    );
+    const gmailServerAgent = serverAgents.get("gmail");
+    const gmailOAuthReady = isGmailOAuthServerReady(gmailServerAgent);
+    const gmailConnection = state.gmailConnectionUid === state.user?.uid ? state.gmailConnection : null;
+    const gmailConnected = gmailConnection?.connected === true;
+    const statusLabel = status => ({
+      "ready": "Sağlayıcı doğrulandı",
+      "credential-present": "Anahtar tanımlı",
+      "existing-protocol": "Protokol mevcut · canlı durum ayrı",
+      "migration-pending": "Sağlayıcı geçişi bekliyor",
+      "oauth-required": "Google OAuth gerekli",
+      "oauth-configured": "Google OAuth sunucu ayarı hazır",
+      "oauth-setup-required": "Google OAuth sunucu ayarı gerekli",
+      "credential-required": "Render anahtarı gerekli",
+      "credential-present-integration-pending": "Anahtar var · entegrasyon bekliyor",
+      "integration-pending": "Entegrasyon bekliyor",
+      "planned": "Planlanacak"
+    })[status] || "Durum doğrulanmadı";
+    // A configured credential or an implemented device protocol is not a live health check.
+    const statusClass = status => status === "ready" ? "success" : "warning";
+    body = `
+      <section class="settings-card">
+        <div class="settings-card-heading">
+          <div>
+            <h3>${esc(MAIN_BRAIN.name)} · Ana beyin</h3>
+            <p>${esc(MAIN_BRAIN.description)}</p>
+          </div>
+          <span class="pill ${serverBrain?.configured ? "success" : "warning"}">${serverBrain ? (serverBrain.configured ? "Render ayarları mevcut" : "Render ayarı gerekli") : "Sunucu durumu bekleniyor"}</span>
+        </div>
+        <div class="settings-status-panel">
+          <strong>${esc(serverBrain?.model || "@cf/google/gemma-4-26b-a4b-it")}</strong>
+          <span>${serverBrain?.configured ? "Cloudflare ayarları Render Environment içinde tanımlı. Sağlayıcının gerçek erişimi istek yanıtıyla doğrulanır." : "Cloudflare Workers AI ana beyin olarak seçildi. AI_API_URL, AI_API_KEY ve AI_MODEL yalnızca Render Environment üzerinden okunur."}</span>
+        </div>
+        
+      </section>
+      <section class="settings-card">
+        <div class="settings-card-heading">
+          <div>
+            <h3>Seçili uzman ajanlar</h3>
+            <p>Bu 11 ajan merkezi yönlendirme planına dahildir. Bağlantı durumları Render sunucusundan alınır.</p>
+          </div>
+          <span class="pill">${AGENT_DIRECTORY.length} ajan</span>
+        </div>
+        <div class="agent-directory-summary">
+          <span><strong>${AGENT_DIRECTORY.length}</strong> seçili ajan</span>
+          <span><strong>${AGENT_DIRECTORY.filter(agent => ["windows", "android"].includes(agent.id)).length}</strong> mevcut cihaz protokolü</span>
+        </div>
+        <div class="agent-directory-grid">
+          ${AGENT_DIRECTORY.map(agent => {
+            const serverAgent = serverAgents.get(agent.id);
+            const label = agent.id === "gmail" && gmailConnection
+              ? (gmailConnected ? "Kullanıcı hesabı bağlı" : (gmailOAuthReady ? "Google hesabı bağlanabilir" : statusLabel(serverAgent?.state)))
+              : serverAgent ? statusLabel(serverAgent.state) : "Durum alınmadı";
+            const badgeClass = agent.id === "gmail" && gmailConnected ? "success" : statusClass(serverAgent?.state);
+            const provider = serverAgent?.provider || agent.provider;
+            return '<article class="agent-directory-card">' +
+              '<div class="agent-directory-card-top"><div><span class="agent-directory-category">' + esc(agent.category) + '</span><h4>' + esc(agent.name) + '</h4></div>' +
+              '<span class="pill ' + badgeClass + '">' + esc(label) + '</span></div>' +
+              '<p>' + esc(agent.description) + '</p>' +
+              '<span class="agent-directory-surface">' + esc(provider) + '</span>' +
+            '</article>';
+          }).join("")}
+        </div>
+        ${state.agentCapabilitiesBusy ? '<p class="settings-note" role="status">Render ajan bağlantıları kontrol ediliyor…</p>' : ""}
+        ${state.agentCapabilitiesError ? '<p class="assistant-chat-error" role="alert">' + esc(state.agentCapabilitiesError) + '</p>' : ""}
+        <div class="form-actions settings-actions">
+          <button class="button secondary small-button" type="button" data-action="refresh-agent-capabilities" ${state.agentCapabilitiesBusy ? "disabled" : ""}>${state.agentCapabilitiesBusy ? "Kontrol ediliyor…" : "Bağlantıları yenile"}</button>
+        </div>
+      </section>
+      <section class="settings-card">
+        <div class="settings-card-heading">
+          <div>
+            <h3>Gmail hesabı bağlantısı</h3>
+            <p>Bu MynAssistant hesabına ait Google posta kutusunu bağla.</p>
+          </div>
+          <span class="pill ${gmailConnected ? "success" : "warning"}">${gmailConnected ? "Gmail bağlı" : gmailOAuthReady ? "Bağlantı bekliyor" : "Sunucu hazırlığı gerekli"}</span>
+        </div>
+        <div class="settings-status-panel">
+          <strong>${gmailConnected ? esc(gmailConnection.emailAddress) : state.user ? "Henüz Gmail hesabı bağlı değil" : "MynAssistant oturumu gerekli"}</strong>
+          <span>${gmailConnected
+            ? "Google hesabı bu Firebase kullanıcı kimliğine bağlı. Yetki yalnızca salt-okunur Gmail erişimi içerir."
+            : gmailOAuthReady
+              ? "Google hesabını bağlamak için güvenli OAuth penceresini aç. E-posta gönderme veya silme yetkisi istenmez."
+              : "Backend Gmail Agent güncellemesi ve Google OAuth Render ayarları hazır olduktan sonra bağlantı açılır."}</span>
+        </div>
+        ${state.gmailConnectionMessage ? '<p class="settings-note" role="status">' + esc(state.gmailConnectionMessage) + '</p>' : ""}
+        <div class="form-actions settings-actions">
+          <button class="button secondary small-button" type="button" data-action="refresh-gmail-status" ${!state.user || !gmailOAuthReady || state.gmailConnectionBusy ? "disabled" : ""}>${state.gmailConnectionBusy ? "Kontrol ediliyor…" : "Bağlantıyı yenile"}</button>
+          <button class="button small-button" type="button" data-action="connect-gmail" ${!state.user || !gmailOAuthReady || state.gmailConnectionBusy ? "disabled" : ""}>${state.gmailConnectionBusy ? "Hazırlanıyor…" : gmailConnected ? "Google hesabını yeniden bağla" : "Google hesabını bağla"}</button>
+        </div>
+        <p class="settings-note">İzin kapsamı: gmail.readonly. İlk sürüm yalnızca e-posta arama, başlıklar ve kısa snippet bilgilerini okur; gönderme, silme, arşivleme veya okundu işaretleme yapmaz.</p>
+      </section>
+      <section class="settings-card">
+        <h3>Güvenlik ve yetkilendirme</h3>
+        <p>Sağlayıcı anahtarları yalnızca Render Environment'da tutulur. Gmail, Calendar ve Drive için kullanıcının Google hesabından ayrı OAuth izni gerekir. Bu ekranda gizli anahtar, OAuth access token veya refresh token gösterilmez.</p>
       </section>`;
   } else if (tab === "Hesap") {
     body = `
@@ -2038,6 +2366,20 @@ function applyAuthenticatedUser(user, source = "observer") {
 
   if (changed) {
     state.assistantBusy = false;
+    state.agentCapabilitiesController?.abort();
+    state.agentCapabilitiesController = null;
+    state.agentCapabilitiesRequestId += 1;
+    state.agentCapabilities = null;
+    state.agentCapabilitiesUid = "";
+    state.agentCapabilitiesError = "";
+    state.agentCapabilitiesBusy = false;
+    state.gmailStatusController?.abort();
+    state.gmailStatusController = null;
+    state.gmailStatusRequestId += 1;
+    state.gmailConnection = null;
+    state.gmailConnectionUid = "";
+    state.gmailConnectionBusy = false;
+    state.gmailConnectionMessage = "";
     if (user) restoreAssistantSessions(user);
     else {
       state.assistantMessages = [];
@@ -2362,7 +2704,12 @@ document.addEventListener("click", async event => {
     } else if (page) {
       if (page === "auth" && !state.user) state.authMode="login";
       navigate(page);
-    } else if (tab) { if (tab !== "Agent") stopDesktopQrScan(); state.settingsTab=tab; render(); }
+    } else if (tab) {
+      if (tab !== "Agent") stopDesktopQrScan();
+      state.settingsTab = tab;
+      render();
+      if (tab === "Ajanlar") await refreshAgentSettings();
+    }
     else if (button.dataset.target) {
       const selected = button.dataset.target;
       const id = button.dataset.targetId || "";
@@ -2392,6 +2739,9 @@ document.addEventListener("click", async event => {
       render();
       document.querySelector(".toolbar-history")?.focus({preventScroll:true});
     }
+    else if (action === "refresh-agent-capabilities") { await refreshAgentSettings(); }
+    else if (action === "refresh-gmail-status") { await loadGmailConnectionStatus(); }
+    else if (action === "connect-gmail") { await connectGmailAccount(); }
     else if (action === "switch-assistant-session") { switchAssistantSession(button.dataset.id); }
     else if (action === "select-weather-location") {
       const option = String(button.dataset.option || "");
@@ -2481,6 +2831,19 @@ document.addEventListener("click", async event => {
     if (state.page==="auth") render();
   }
 });
+let lastGmailFocusRefreshAt = 0;
+window.addEventListener("focus", () => {
+  if (document.visibilityState !== "visible" ||
+      state.page !== "settings" ||
+      state.settingsTab !== "Ajanlar" ||
+      !state.user ||
+      state.gmailConnectionBusy) return;
+  const now = Date.now();
+  if (now - lastGmailFocusRefreshAt < 4_000) return;
+  lastGmailFocusRefreshAt = now;
+  void loadGmailConnectionStatus({quiet:true});
+});
+
 document.addEventListener("keydown", event => {
   if (event.key !== "Escape") return;
   if (generatedImageLightboxDialog?.open) {
