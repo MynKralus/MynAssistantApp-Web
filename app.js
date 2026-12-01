@@ -270,6 +270,7 @@ const state = {
   firebaseReady: false, authReady: false, authBusy: false, user: null, page: "home", settingsTab: "Genel", authMode: "login",
   agentCapabilities: [], agentCapabilitiesLoading: false, agentCapabilitiesError: "",
   gmailConnection: null, gmailStatusError: "", gmailBusy: false,
+  calendarConnection: null, calendarStatusError: "", calendarBusy: false,
   agentConfirmationBusy: "",
   targetDialogOpen: false, accountListExpanded: false, pairingCode: "", pairingQrSignature: "", pairingQrExpiresAtUnix: 0,
   pairingBusy: false, pairingStatus: "Windows uygulamasından yeni bir eşleştirme kodu al.", pairingScannerActive: false,
@@ -1095,6 +1096,8 @@ async function refreshAgentSettings() {
     state.agentCapabilitiesError = "Ajan durumlarını görüntülemek için MynAssistant hesabına giriş yap.";
     state.gmailConnection = null;
     state.gmailStatusError = "";
+    state.calendarConnection = null;
+    state.calendarStatusError = "";
     render();
     return;
   }
@@ -1103,11 +1106,14 @@ async function refreshAgentSettings() {
   state.agentCapabilitiesLoading = true;
   state.agentCapabilitiesError = "";
   state.gmailStatusError = "";
+  state.calendarStatusError = "";
   render();
   try {
     const capabilitiesTask = requestAgentApi("/api/v1/agents/capabilities");
     const gmailStatusTask = requestAgentApi("/api/v1/agents/gmail/status");
-    const [capabilitiesResult, gmailResult] = await Promise.allSettled([capabilitiesTask, gmailStatusTask]);
+    const calendarStatusTask = requestAgentApi("/api/v1/agents/calendar/status");
+    const [capabilitiesResult, gmailResult, calendarResult] =
+      await Promise.allSettled([capabilitiesTask, gmailStatusTask, calendarStatusTask]);
     if (state.user?.uid !== requestedUid) return;
     if (capabilitiesResult.status === "fulfilled" && Array.isArray(capabilitiesResult.value?.agents)) {
       state.agentCapabilities = capabilitiesResult.value.agents;
@@ -1121,6 +1127,12 @@ async function refreshAgentSettings() {
     } else {
       state.gmailConnection = null;
       state.gmailStatusError = gmailResult.reason?.message || "Gmail bağlantı durumu alınamadı.";
+    }
+    if (calendarResult.status === "fulfilled") {
+      state.calendarConnection = calendarResult.value;
+    } else {
+      state.calendarConnection = null;
+      state.calendarStatusError = calendarResult.reason?.message || "Google Calendar bağlantı durumu alınamadı.";
     }
   } finally {
     state.agentCapabilitiesLoading = false;
@@ -1158,9 +1170,68 @@ async function startGmailOAuth() {
   }
 }
 
+async function startCalendarOAuth() {
+  if (!state.user || state.calendarBusy) return;
+  const popup = window.open("about:blank", "_blank");
+  if (!popup) {
+    state.calendarStatusError = "Google Calendar bağlantı penceresi tarayıcı tarafından engellendi. Bu site için açılır pencere izni verip yeniden dene.";
+    render();
+    return;
+  }
+  try {
+    popup.opener = null;
+    state.calendarBusy = true;
+    state.calendarStatusError = "";
+    render();
+    const result = await requestAgentApi("/api/v1/agents/calendar/oauth/start");
+    const authorizationUrl = new URL(String(result?.authorizationUrl || ""));
+    if (authorizationUrl.origin !== "https://accounts.google.com" ||
+        !authorizationUrl.pathname.startsWith("/o/oauth2/")) {
+      throw new Error("Google Calendar OAuth adresi güvenlik kontrolünden geçmedi.");
+    }
+    popup.location.replace(authorizationUrl.href);
+    showToast("Google Calendar izin ekranı açıldı. Onaydan sonra Ajanlar bölümünde Durumları yenile.");
+  } catch (error) {
+    try { popup.close(); } catch {}
+    state.calendarStatusError = error?.message || "Google Calendar bağlantısı başlatılamadı.";
+  } finally {
+    state.calendarBusy = false;
+    render();
+  }
+}
+
+async function disconnectCalendar() {
+  if (!state.user || state.calendarBusy) return;
+  if (!window.confirm("Google Calendar erişimi MynAssistant'tan kaldırılacak. Devam edilsin mi?")) return;
+  const requestUid = state.user.uid;
+  state.calendarBusy = true;
+  state.calendarStatusError = "";
+  render();
+  try {
+    const result = await postAccountApi("/api/v1/agents/calendar/disconnect", {});
+    if (state.user?.uid !== requestUid) return;
+    if (result.disconnected !== true) {
+      state.calendarStatusError = "Google Calendar için etkin bir bağlantı bulunamadı.";
+    } else {
+      state.calendarConnection = {connected:false};
+      showToast("Google Calendar bağlantısı kesildi.");
+    }
+  } catch (error) {
+    if (state.user?.uid === requestUid)
+      state.calendarStatusError = error?.message || "Google Calendar bağlantısı kaldırılamadı.";
+  } finally {
+    state.calendarBusy = false;
+    if (state.user?.uid === requestUid) render();
+  }
+}
+
 function agentStateLabel(agent) {
   if (agent.id === "gmail") {
     if (state.gmailConnection?.connected) return "Google hesabı bağlı";
+    return agent.configured === true ? "Google hesabı bağlanmadı" : "OAuth sunucu ayarı gerekli";
+  }
+  if (agent.id === "calendar") {
+    if (state.calendarConnection?.connected) return "Google Calendar bağlı";
     return agent.configured === true ? "Google hesabı bağlanmadı" : "OAuth sunucu ayarı gerekli";
   }
   switch (agent.state) {
@@ -1169,41 +1240,53 @@ function agentStateLabel(agent) {
     case "available": return "Kod ve araç kayıtlı · canlı yanıt doğrulanmadı";
     case "planned": return "Sağlayıcı seçimi bekliyor";
     case "oauth-required": return "OAuth entegrasyonu bekliyor";
+    case "oauth-setup-required": return "OAuth sunucu ayarı gerekli";
+    case "oauth-configured": return "Google hesabı bağlanmadı";
     case "existing-protocol": return "Mevcut Firebase cihaz protokolü";
-    default: return "Durum doğrulanamadı";
-  }
-}
-
-function agentStateClass(agent) {
-  if (agent.id === "gmail" && state.gmailConnection?.connected) return "success";
-  if (agent.state === "planned" || agent.state === "credential-required" ||
-      agent.state === "oauth-required" || (agent.id === "gmail" && agent.configured !== true)) return "warning";
-  return "";
-}
-
-function renderAgentSettings() {
+    default: return "Durufunction renderAgentSettings() {
   const agents = Array.isArray(state.agentCapabilities) ? state.agentCapabilities : [];
   const visibleAgents = agents.filter(agent => agent.id !== "windows");
   const cards = visibleAgents.map(agent => {
     const isGmail = agent.id === "gmail";
-    const connected = isGmail && state.gmailConnection?.connected === true;
-    const email = connected && state.gmailConnection?.emailAddress
-      ? '<span class="agent-card-email">' + esc(state.gmailConnection.emailAddress) + '</span>'
+    const isCalendar = agent.id === "calendar";
+    const gmailConnected = isGmail && state.gmailConnection?.connected === true;
+    const calendarConnected = isCalendar && state.calendarConnection?.connected === true;
+    const connected = gmailConnected || calendarConnected;
+    const connectionLabel = gmailConnected
+      ? state.gmailConnection?.emailAddress
+      : calendarConnected
+        ? state.calendarConnection?.primaryCalendarSummary
+        : "";
+    const connectionDetail = connected && connectionLabel
+      ? '<span class="agent-card-email">' + esc(connectionLabel) + '</span>'
       : "";
-    const connectButton = isGmail && !connected && agent.configured === true
-      ? '<button class="button secondary small-button" type="button" data-action="connect-gmail" ' +
-        (state.gmailBusy ? "disabled" : "") + '>' +
-        (state.gmailBusy ? "Bağlantı açılıyor…" : "Google hesabını bağla") + '</button>'
+    const connectDisabled = isGmail ? state.gmailBusy : state.calendarBusy;
+    const connectAction = isGmail ? "connect-gmail" : "connect-calendar";
+    const connectLabel = isGmail ? "Google hesabını bağla" : "Google Calendar'ı bağla";
+    const connectBusyLabel = isGmail ? "Bağlantı açılıyor…" : "Calendar bağlantısı açılıyor…";
+    const connectButton = (isGmail || isCalendar) && !connected && agent.configured === true
+      ? '<button class="button secondary small-button" type="button" data-action="' + connectAction + '" ' +
+        (connectDisabled ? "disabled" : "") + '>' +
+        (connectDisabled ? connectBusyLabel : connectLabel) + '</button>'
       : "";
-    const gmailNote = isGmail
-      ? '<p class="agent-card-note">İlk sürüm salt okunurdur. E-posta gönderme, taslak oluşturma veya silme etkin değildir.</p>'
-      : '<p class="agent-card-note">' + esc(agent.note || "Ajanın yetenek durumu sunucu tarafından bildirilir.") + '</p>';
+    const disconnectButton = isCalendar && calendarConnected
+      ? '<button class="button ghost small-button" type="button" data-action="disconnect-calendar" ' +
+        (state.calendarBusy ? "disabled" : "") + '>' +
+        (state.calendarBusy ? "Bağlantı kesiliyor…" : "Bağlantıyı kes") + '</button>'
+      : "";
+    const agentNote = isGmail
+      ? '<p class="agent-card-note">Gmail şu anda salt okunur. E-posta gönderme ve taslak oluşturma kapsam yükseltmesi tamamlanana kadar kapalıdır.</p>'
+      : isCalendar
+        ? '<p class="agent-card-note">Takvim okuma ve etkinlik yönetimi ayrı Calendar OAuth izni kullanır. Etkinlik oluşturma, güncelleme ve silme işlemleri ayrıca onay ister.</p>'
+        : '<p class="agent-card-note">' + esc(agent.note || "Ajanın yetenek durumu sunucu tarafından bildirilir.") + '</p>';
+    const actions = connectButton || disconnectButton
+      ? '<div class="form-actions settings-actions">' + connectButton + disconnectButton + '</div>'
+      : "";
     return '<article class="settings-card agent-card">' +
       '<div class="agent-card-heading"><div><h3>' + esc(agent.name || agent.id) + '</h3>' +
       '<p>' + esc(agent.provider || "Sağlayıcı bildirilmedi") + '</p></div>' +
       '<span class="pill ' + agentStateClass(agent) + '">' + esc(agentStateLabel(agent)) + '</span></div>' +
-      email + gmailNote +
-      (connectButton ? '<div class="form-actions settings-actions">' + connectButton + '</div>' : "") +
+      connectionDetail + agentNote + actions +
       '</article>';
   }).join("");
   const online = onlinePcDevices();
@@ -1231,6 +1314,9 @@ function renderAgentSettings() {
   const gmailError = state.gmailStatusError
     ? '<div class="notice warning">' + esc(state.gmailStatusError) + '</div>'
     : "";
+  const calendarError = state.calendarStatusError
+    ? '<div class="notice warning">' + esc(state.calendarStatusError) + '</div>'
+    : "";
   const loading = state.agentCapabilitiesLoading && agents.length === 0
     ? '<div class="empty-state"><strong>Ajan durumları kontrol ediliyor</strong><p>Sunucu yanıtı bekleniyor.</p></div>'
     : "";
@@ -1239,7 +1325,7 @@ function renderAgentSettings() {
       '<div class="settings-card-heading"><div><h3>Merkezi ajan durumu</h3>' +
       '<p>' + esc(count) + '. Ana beyin: Cloudflare Workers AI. Gösterilen anahtar/OAuth durumu canlı sağlayıcı sağlığının kanıtı değildir.</p></div>' +
       refreshButton + '</div></section>' +
-      error + gmailError + loading +
+      error + gmailError + calendarError + loading +
       (visibleAgents.length ? '<div class="agent-card-grid">' + cards + '</div>' : "") +
       windowsCard +
       '<section class="settings-card"><h3>Bağlantı ve doğrulama notu</h3>' +
@@ -1250,7 +1336,7 @@ function renderSettings() {
   const tab = state.settingsTab;
   const tabDescriptions = {
     "Genel": "Görünüm ve uygulama tercihleri",
-    "Agent": "Windows bağlantı durumu",
+    "Agent": "Merkezi ajanlar ve Google hesap bağlantıları",
     "Hesap": "Hesap ve cihaz eşleştirme",
     "İzinler": "Tarayıcı izinleri ve destek",
     "Eklentiler": "Web özellikleri ve entegrasyonlar",
@@ -2626,6 +2712,8 @@ document.addEventListener("click", async event => {
     else if (action === "confirm-agent-action") { await confirmAgentAction(button.dataset.confirmationId); }
     else if (action === "cancel-agent-action") { await cancelAgentAction(button.dataset.confirmationId); }
     else if (action === "connect-gmail") { await startGmailOAuth(); }
+    else if (action === "connect-calendar") { await startCalendarOAuth(); }
+    else if (action === "disconnect-calendar") { await disconnectCalendar(); }
     else if (action === "open-generated-image") {
       event.preventDefault();
       openGeneratedImageLightbox(button.dataset.imageUrl || "", button.dataset.imageAlt || "", button);
