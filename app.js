@@ -1243,7 +1243,20 @@ function agentStateLabel(agent) {
     case "oauth-setup-required": return "OAuth sunucu ayarı gerekli";
     case "oauth-configured": return "Google hesabı bağlanmadı";
     case "existing-protocol": return "Mevcut Firebase cihaz protokolü";
-    default: return "Durufunction renderAgentSettings() {
+    default: return "Durum doğrulanamadı";
+  }
+}
+
+function agentStateClass(agent) {
+  if ((agent.id === "gmail" && state.gmailConnection?.connected) ||
+      (agent.id === "calendar" && state.calendarConnection?.connected)) return "success";
+  if (agent.state === "planned" || agent.state === "credential-required" ||
+      agent.state === "oauth-required" || agent.state === "oauth-setup-required" ||
+      ((agent.id === "gmail" || agent.id === "calendar") && agent.configured !== true)) return "warning";
+  return "";
+}
+
+function renderAgentSettings() {
   const agents = Array.isArray(state.agentCapabilities) ? state.agentCapabilities : [];
   const visibleAgents = agents.filter(agent => agent.id !== "windows");
   const cards = visibleAgents.map(agent => {
@@ -1329,7 +1342,7 @@ function agentStateLabel(agent) {
       (visibleAgents.length ? '<div class="agent-card-grid">' + cards + '</div>' : "") +
       windowsCard +
       '<section class="settings-card"><h3>Bağlantı ve doğrulama notu</h3>' +
-      '<p>“Anahtar tanımlı” yalnızca sunucu yapılandırma değerinin varlığını ifade eder. Google OAuth yapılandırması ile kullanıcının hesabını bağlaması ayrı adımlardır. Calendar, Drive ve Sports gibi araçlar gerçek provider ve Router entegrasyonu tamamlanmadan kullanılabilir gösterilmez.</p></section>';
+      '<p>“Anahtar tanımlı” yalnızca sunucu yapılandırma değerinin varlığını ifade eder. Google OAuth yapılandırması ile kullanıcının hesabını bağlaması ayrı adımlardır. Calendar artık Google API ve Router üzerinden çalışır; Drive ve Sports sağlayıcı entegrasyonları tamamlanmadan kullanılabilir gösterilmez.</p></section>';
 }
 
 function renderSettings() {
